@@ -27,9 +27,26 @@
 #   seed_people       departments, staff, approvers
 #   seed_sample_sales invented sales periods, over those recipes
 #   seed_takings      daily takings and the forecasts built from them
+#   seed_financials   pay rates and clock-ins, so labour has a cost; needs
+#                     the employees and the takings dates above
 #   seed_production   prep sheets and the batches made against them; needs the
 #                     catalogue's preparations and dishes, and the people
 #                     above, since a completion record names the cook
+#   seed_maintenance  the plant register, the planned-maintenance programme
+#                     and ninety days of work orders; needs only the
+#                     locations that seed.sql creates
+#   seed_housekeeping rooms, four weeks of sheets and the inspections on
+#                     them; needs seed_people, because 0056 refuses to
+#                     assign housekeeping to anybody who is not rostered,
+#                     and this publishes shifts for the two housekeepers
+#   seed_hr_cases     six months of HR cases and their participant lists;
+#                     needs seed_people, since a case is opened against an
+#                     employee and the participants are the access control
+#   seed_requests     sixty days through the front door; needs
+#                     seed_maintenance, because a request that became a work
+#                     order has to point at one that exists
+#   seed_handover     four weeks of shift handovers, one department per way
+#                     of breaking the chain; needs only the business units
 #
 # Then `recost`, which is not optional: the seed ships every recipe with a zero
 # cost and an empty allergen list, and the script computes both. Skipping it
@@ -53,8 +70,7 @@ esac
 echo "Resetting (migrations + seed.sql)…"
 (cd "$ROOT" && supabase db reset --local)
 
-SEEDS=(seed_catalogue seed_suppliers seed_stock seed_purchasing seed_people
-       seed_sample_sales seed_takings seed_production)
+SEEDS=(seed_catalogue seed_suppliers seed_stock seed_purchasing seed_people seed_sample_sales seed_takings seed_financials seed_production seed_maintenance seed_housekeeping seed_hr_cases seed_requests seed_handover)
 
 #
 # Every seed named above exists, checked before the first one runs.

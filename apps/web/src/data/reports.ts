@@ -578,3 +578,640 @@ export function maintenanceCaveats(rows: MaintenanceRow[]): string[] {
   );
   return notes;
 }
+
+// ── Housekeeping (0132) ─────────────────────────────────────────────────────
+
+/**
+ * One room worked in the period, plus any room out of service whether it was
+ * worked or not, plus a row for work against a place rather than a room.
+ *
+ * A room out of service has no tasks *because* it is out of service, so it is
+ * included deliberately rather than joined away — it is usually the line the
+ * meeting most needs.
+ *
+ * `standardMinutes` and `actualMinutes` are summed over the tasks that
+ * recorded an actual, which includes rejected cleans. Somebody spent that
+ * time, and a room cleaned twice cost two cleans.
+ */
+export interface HousekeepingRow {
+  roomId: string | null;
+  roomNumber: string | null;
+  roomType: string | null;
+  floor: string | null;
+  roomState: string | null;
+  occupancy: string | null;
+  daysInState: number | null;
+  tasks: number;
+  finished: number;
+  unfinished: number;
+  rejected: number;
+  awaitingInspection: number;
+  inspections: number;
+  inspectionsFailed: number;
+  standardMinutes: number;
+  actualMinutes: number;
+  attendants: number;
+  concerns: string[];
+}
+
+export async function fetchHousekeeping(
+  from: string,
+  to: string,
+): Promise<HousekeepingRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("housekeeping_report", { p_from: from, p_to: to });
+  if (error) fail("fetchHousekeeping", error);
+  return (data ?? []).map((r: any) => ({
+    roomId: r.room_id ?? null,
+    roomNumber: r.room_number ?? null,
+    roomType: r.room_type ?? null,
+    floor: r.floor ?? null,
+    roomState: r.room_state ?? null,
+    occupancy: r.occupancy ?? null,
+    daysInState: r.days_in_state == null ? null : Number(r.days_in_state),
+    tasks: Number(r.tasks ?? 0),
+    finished: Number(r.finished ?? 0),
+    unfinished: Number(r.unfinished ?? 0),
+    rejected: Number(r.rejected ?? 0),
+    awaitingInspection: Number(r.awaiting_inspection ?? 0),
+    inspections: Number(r.inspections ?? 0),
+    inspectionsFailed: Number(r.inspections_failed ?? 0),
+    standardMinutes: Number(r.standard_minutes ?? 0),
+    actualMinutes: Number(r.actual_minutes ?? 0),
+    attendants: Number(r.attendants ?? 0),
+    concerns: r.concerns ?? [],
+  }));
+}
+
+/**
+ * What the sheet has to say about itself.
+ *
+ * The last note is the one that cannot be left out. A reader who takes this
+ * for the room list will conclude the venue has twenty rooms when it has two
+ * hundred, and will read an absent room as a room with no problems rather
+ * than a room nobody worked.
+ */
+export function housekeepingCaveats(rows: HousekeepingRow[]): string[] {
+  const notes: string[] = [];
+  if (rows.length === 0) return notes;
+
+  const failed = rows.reduce((n, r) => n + r.inspectionsFailed, 0);
+  const inspections = rows.reduce((n, r) => n + r.inspections, 0);
+  const awaiting = rows.reduce((n, r) => n + r.awaitingInspection, 0);
+  const unfinished = rows.reduce((n, r) => n + r.unfinished, 0);
+  const outOfService = rows.filter((r) => r.roomState === "OUT_OF_SERVICE").length;
+
+  if (failed > 0 && inspections > 0) {
+    notes.push(
+      `${failed} of ${inspections} inspections failed — ` +
+      `${Math.round((failed / inspections) * 100)}% of what was checked.`,
+    );
+  }
+  if (awaiting > 0) {
+    notes.push(
+      `${awaiting} cleans were finished and never inspected. A pass is what ` +
+      `makes a room sellable, so these are rooms in neither state.`,
+    );
+  }
+  if (unfinished > 0) {
+    notes.push(`${unfinished} tasks were never finished and carry no time against them.`);
+  }
+  if (outOfService > 0) {
+    notes.push(
+      `${outOfService} ${outOfService === 1 ? "room is" : "rooms are"} out of service. ` +
+      `Those have no tasks by definition and are listed for the days they have been out.`,
+    );
+  }
+
+  notes.push(
+    "Time allowed and time taken are summed over the tasks that recorded an " +
+    "actual. That includes cleans the inspector rejected: somebody spent that " +
+    "time, and a room cleaned twice cost two cleans.",
+  );
+  notes.push(
+    "Only rooms worked in the period, or out of service, are listed. This is " +
+    "the week's sheet, not the room list — an absent room was not worked, " +
+    "which is not the same as a room with nothing wrong.",
+  );
+  return notes;
+}
+
+// ── HR cases (0133) ─────────────────────────────────────────────────────────
+
+/**
+ * One HR case the caller may see.
+ *
+ * `readerSeesAll` is the field that matters and it is not decoration.
+ * `hr_cases` is not section-gated: its read rule is `can_see_case`, which is
+ * a participant or the organisation's owner. So for anybody but an owner
+ * this is *the cases they are on*, not the venue's caseload — and a reader
+ * who took "3 open cases" for the latter would be acting on a figure that
+ * never claimed to be one.
+ *
+ * There is deliberately no name, summary, detail or outcome text here. Not
+ * because the reader may not see them, but because this exports to four file
+ * formats that leave the system, and access control does not travel with a
+ * spreadsheet. `hasOutcome` says whether anything was written down, which is
+ * the finding; the words themselves stay in the application.
+ */
+export interface HrCaseRow {
+  caseId: string;
+  reference: string;
+  kind: string;
+  status: string;
+  openedOn: string;
+  closedOn: string | null;
+  daysOpen: number;
+  participants: number;
+  lastChangedOn: string | null;
+  hasOutcome: boolean;
+  readerSeesAll: boolean;
+  concerns: string[];
+}
+
+export async function fetchHrCases(
+  from: string,
+  to: string,
+): Promise<HrCaseRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("hr_cases_report", { p_from: from, p_to: to });
+  if (error) fail("fetchHrCases", error);
+  return (data ?? []).map((r: any) => ({
+    caseId: r.case_id,
+    reference: r.reference,
+    kind: r.kind,
+    status: r.status,
+    openedOn: r.opened_on,
+    closedOn: r.closed_on ?? null,
+    daysOpen: Number(r.days_open ?? 0),
+    participants: Number(r.participants ?? 0),
+    lastChangedOn: r.last_changed_on ?? null,
+    hasOutcome: r.has_outcome === true,
+    readerSeesAll: r.reader_sees_all === true,
+    concerns: r.concerns ?? [],
+  }));
+}
+
+/**
+ * What the sheet has to say about itself.
+ *
+ * The first note is not optional and is not a count. Everything else here is
+ * a figure about a caseload; that one says whose caseload it is, and without
+ * it every other figure is capable of being read as the venue's.
+ */
+export function hrCasesCaveats(rows: HrCaseRow[]): string[] {
+  const notes: string[] = [];
+  if (rows.length === 0) return notes;
+
+  if (!rows[0].readerSeesAll) {
+    notes.push(
+      "These are the cases you are a participant on, not the venue's caseload. " +
+      "HR cases are visible to their participants and to the owner, so there " +
+      "may be cases here that you cannot see and this total does not include.",
+    );
+  } else {
+    notes.push("You are the owner, so this is every case in the venue.");
+  }
+
+  const open = rows.filter((r) => r.closedOn == null).length;
+  const noOutcome = rows.filter((r) => r.closedOn != null && !r.hasOutcome).length;
+  const alone = rows.filter((r) => r.participants <= 1 && r.closedOn == null).length;
+
+  if (noOutcome > 0) {
+    notes.push(
+      `${noOutcome} closed ${noOutcome === 1 ? "case has" : "cases have"} no ` +
+      `outcome recorded. A case closed without the decision written down is ` +
+      `one the venue cannot account for afterwards.`,
+    );
+  }
+  if (open > 0) {
+    notes.push(`${open} are still open, counted from the day each was opened to today.`);
+  }
+  if (alone > 0) {
+    notes.push(
+      `${alone} open ${alone === 1 ? "case has" : "cases have"} one participant. ` +
+      `Nobody but that person and the owner can reach ${alone === 1 ? "it" : "them"}.`,
+    );
+  }
+
+  notes.push(
+    "No names, summaries or outcome text appear here or in any export. This " +
+    "sheet leaves the system as a file; the case itself does not. Open the " +
+    "case in the application for the detail.",
+  );
+  return notes;
+}
+
+// ── Requests (0134) ─────────────────────────────────────────────────────────
+
+/**
+ * One request type: what came through the front door and how much of it was
+ * answered inside the promise that type makes.
+ *
+ * The row is a type rather than a department because the promise lives on
+ * the type. A department taking "Something is broken" within four hours and
+ * "We have run out" within twenty-four has no single figure for whether it
+ * answered in time, and averaging across them produces a number that means
+ * nothing. The receiving department is carried on the row instead.
+ *
+ * `answeredLate` and `overdueNow` are deliberately separate. The first is
+ * history — answered, after the promise had gone, and nobody can change it.
+ * The second is a list of people still waiting, and the only figure here
+ * anybody can act on.
+ *
+ * There is no `readerSeesAll` because there is nothing for it to say:
+ * `requests_read` has no section and no unit in it, so every member of the
+ * venue sees the same report.
+ */
+export interface RequestsRow {
+  typeId: string;
+  typeCode: string;
+  typeName: string;
+  unitName: string | null;
+  respondWithinHours: number | null;
+  raised: number;
+  acknowledged: number;
+  resolved: number;
+  rejected: number;
+  converted: number;
+  answeredLate: number;
+  noPromise: number;
+  stillOpen: number;
+  overdueNow: number;
+  neverAcknowledged: number;
+  avgHoursToAcknowledge: number | null;
+  avgHoursToResolve: number | null;
+  oldestOpenDays: number | null;
+  concerns: string[];
+}
+
+export async function fetchRequests(
+  from: string,
+  to: string,
+): Promise<RequestsRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("requests_report", { p_from: from, p_to: to });
+  if (error) fail("fetchRequests", error);
+  return (data ?? []).map((r: any) => ({
+    typeId: r.type_id,
+    typeCode: r.type_code,
+    typeName: r.type_name,
+    unitName: r.unit_name ?? null,
+    respondWithinHours: r.respond_within_hours == null ? null : Number(r.respond_within_hours),
+    raised: Number(r.raised ?? 0),
+    acknowledged: Number(r.acknowledged ?? 0),
+    resolved: Number(r.resolved ?? 0),
+    rejected: Number(r.rejected ?? 0),
+    converted: Number(r.converted ?? 0),
+    answeredLate: Number(r.answered_late ?? 0),
+    noPromise: Number(r.no_promise ?? 0),
+    stillOpen: Number(r.still_open ?? 0),
+    overdueNow: Number(r.overdue_now ?? 0),
+    neverAcknowledged: Number(r.never_acknowledged ?? 0),
+    avgHoursToAcknowledge: r.avg_hours_to_acknowledge == null ? null : Number(r.avg_hours_to_acknowledge),
+    avgHoursToResolve: r.avg_hours_to_resolve == null ? null : Number(r.avg_hours_to_resolve),
+    oldestOpenDays: r.oldest_open_days == null ? null : Number(r.oldest_open_days),
+    concerns: r.concerns ?? [],
+  }));
+}
+
+/** What the sheet has to say about itself. */
+export function requestsCaveats(rows: RequestsRow[]): string[] {
+  const notes: string[] = [];
+  if (rows.length === 0) return notes;
+
+  const overdue = rows.reduce((n, r) => n + r.overdueNow, 0);
+  const late = rows.reduce((n, r) => n + r.answeredLate, 0);
+  const raised = rows.reduce((n, r) => n + r.raised, 0);
+  const noPromise = rows.reduce((n, r) => n + r.noPromise, 0);
+  const typesWithout = rows.filter((r) => r.respondWithinHours == null).length;
+
+  if (overdue > 0) {
+    notes.push(
+      `${overdue} ${overdue === 1 ? "person is" : "people are"} still waiting ` +
+      `past the time somebody promised. That is the only figure here anybody ` +
+      `can still do something about.`,
+    );
+  }
+  if (late > 0 && raised > 0) {
+    notes.push(
+      `${late} of ${raised} raised in this period were answered after the ` +
+      `promise had passed. That is history and separate from the figure above.`,
+    );
+  }
+  if (typesWithout > 0) {
+    notes.push(
+      `${typesWithout} ${typesWithout === 1 ? "kind of request promises" : "kinds of request promise"} ` +
+      // The pronoun agrees with the *kind*, not with the number of requests:
+      // one kind and seven requests reads "against them" otherwise.
+      `no answer by any time, so the ${noPromise} raised against ` +
+      `${typesWithout === 1 ? "it" : "them"} cannot be late and cannot be chased.`,
+    );
+  }
+
+  notes.push(
+    "Raised, answered and answered-late are of the period. Still open, " +
+    "overdue and the oldest are as of today.",
+  );
+  notes.push(
+    "A row is a kind of request, not a department, because the promise is " +
+    "made by the kind. A department answering two kinds with different " +
+    "targets has no single figure for whether it answered in time.",
+  );
+  return notes;
+}
+
+// ── Handover (0135) ─────────────────────────────────────────────────────────
+
+/**
+ * One department: whether it kept the handover chain, and where it broke.
+ *
+ * The three failures are not interchangeable. `drafts` is the worst — 0071
+ * makes DRAFT mean nobody else can see it, so the writer believes they
+ * handed over and the next shift got nothing. `daysMissing` is a department
+ * that stopped writing. `emptyHandovers` is one that kept writing and
+ * stopped saying anything.
+ *
+ * `daysMissing` counts calendar days with nothing published, and the schema
+ * has no notion of a department being closed — so a day the bar did not open
+ * looks the same as a day nobody wrote anything.
+ */
+export interface HandoverRow {
+  unitId: string;
+  unitCode: string;
+  unitName: string;
+  daysInPeriod: number;
+  daysCovered: number;
+  daysMissing: number;
+  longestGapDays: number;
+  written: number;
+  drafts: number;
+  published: number;
+  acknowledged: number;
+  neverAcknowledged: number;
+  emptyHandovers: number;
+  items: number;
+  safetyItems: number;
+  avgHoursToAcknowledge: number | null;
+  concerns: string[];
+}
+
+export async function fetchHandover(
+  from: string,
+  to: string,
+): Promise<HandoverRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("handover_report", { p_from: from, p_to: to });
+  if (error) fail("fetchHandover", error);
+  return (data ?? []).map((r: any) => ({
+    unitId: r.unit_id,
+    unitCode: r.unit_code,
+    unitName: r.unit_name,
+    daysInPeriod: Number(r.days_in_period ?? 0),
+    daysCovered: Number(r.days_covered ?? 0),
+    daysMissing: Number(r.days_missing ?? 0),
+    longestGapDays: Number(r.longest_gap_days ?? 0),
+    written: Number(r.written ?? 0),
+    drafts: Number(r.drafts ?? 0),
+    published: Number(r.published ?? 0),
+    acknowledged: Number(r.acknowledged ?? 0),
+    neverAcknowledged: Number(r.never_acknowledged ?? 0),
+    emptyHandovers: Number(r.empty_handovers ?? 0),
+    items: Number(r.items ?? 0),
+    safetyItems: Number(r.safety_items ?? 0),
+    avgHoursToAcknowledge: r.avg_hours_to_acknowledge == null ? null : Number(r.avg_hours_to_acknowledge),
+    concerns: r.concerns ?? [],
+  }));
+}
+
+/** What the sheet has to say about itself. */
+export function handoverCaveats(rows: HandoverRow[]): string[] {
+  const notes: string[] = [];
+  if (rows.length === 0) return notes;
+
+  const drafts = rows.reduce((n, r) => n + r.drafts, 0);
+  const unread = rows.reduce((n, r) => n + r.neverAcknowledged, 0);
+  const empty = rows.reduce((n, r) => n + r.emptyHandovers, 0);
+  const missing = rows.reduce((n, r) => n + r.daysMissing, 0);
+
+  if (drafts > 0) {
+    notes.push(
+      `${drafts} ${drafts === 1 ? "handover was" : "handovers were"} written ` +
+      `and never published. A draft is visible only to the person who wrote ` +
+      `it, so those shifts handed over nothing — while believing they had.`,
+    );
+  }
+  if (unread > 0) {
+    notes.push(
+      `${unread} were published and never acknowledged. That may mean nobody ` +
+      `read them, or only that nobody pressed the button; it is reported as ` +
+      `what it is.`,
+    );
+  }
+  if (empty > 0) {
+    notes.push(
+      `${empty} ${empty === 1 ? "was" : "were"} published with no items and ` +
+      `nothing in the summary.`,
+    );
+  }
+  if (missing > 0) {
+    notes.push(
+      `${missing} department-days have no published handover. The system has ` +
+      `no record of a department being closed, so a day one did not operate ` +
+      `looks exactly like a day nobody wrote one — this is a question to ask, ` +
+      `not a finding.`,
+    );
+  }
+  return notes;
+}
+
+// ── Financial summary (0136) ────────────────────────────────────────────────
+
+/**
+ * The venue P&L summed over one date range, for the caller's active venue.
+ *
+ * Called once per range by the dashboard, which assembles the this-period /
+ * previous-period / year-ago comparison from ranges the period engine
+ * computes — so the one place that knows "the same period last year" stays
+ * the period engine, not duplicated here or in SQL.
+ *
+ * `daysWithData` is the honesty column: a period that reads low because half
+ * its days were never recorded is a different thing from a quiet period, and
+ * the dashboard says which.
+ */
+export interface FinancialSummaryRow {
+  netRevenue: number;
+  grossRevenue: number;
+  covers: number;
+  avgSpend: number | null;
+  labourHours: number;
+  labourCost: number;
+  labourPercent: number | null;
+  goodsCost: number;
+  wasteCost: number;
+  grossProfit: number;
+  grossProfitPercent: number | null;
+  unattributedGoodsCost: number;
+  daysWithData: number;
+}
+
+export async function fetchFinancialSummary(
+  from: string,
+  to: string,
+): Promise<FinancialSummaryRow> {
+  const { data, error } = await requireSupabase()
+    .rpc("financial_summary", { p_from: from, p_to: to });
+  if (error) fail("fetchFinancialSummary", error);
+  const r = (data ?? [])[0] ?? {};
+  const num = (v: any) => (v == null ? 0 : Number(v));
+  const pct = (v: any) => (v == null ? null : Number(v));
+  return {
+    netRevenue: num(r.net_revenue),
+    grossRevenue: num(r.gross_revenue),
+    covers: num(r.covers),
+    avgSpend: pct(r.avg_spend),
+    labourHours: num(r.labour_hours),
+    labourCost: num(r.labour_cost),
+    labourPercent: pct(r.labour_percent),
+    goodsCost: num(r.goods_cost),
+    wasteCost: num(r.waste_cost),
+    grossProfit: num(r.gross_profit),
+    grossProfitPercent: pct(r.gross_profit_percent),
+    unattributedGoodsCost: num(r.unattributed_goods_cost),
+    daysWithData: num(r.days_with_data),
+  };
+}
+
+// ── Payroll, per person over a period (0137) ───────────────────────────────
+// `payroll_report` rolls the daily per-person labour figure up over a range,
+// one row per employee per outlet. It is gated through `labour_cost_daily`,
+// so a caller without Pay on an outlet simply gets no rows for it — the
+// report tolerates that like the others rather than blanking the page.
+export interface PayrollRow {
+  employeeId: string;
+  employeeName: string | null;
+  employeeNumber: string | null;
+  jobTitle: string | null;
+  unitCode: string | null;
+  unitName: string | null;
+  basis: string | null;
+  daysWorked: number;
+  hours: number;
+  labourCost: number;
+  avgHourly: number | null;
+  openPunches: number;
+  hoursWereCorrected: boolean;
+}
+
+export async function fetchPayroll(
+  from: string,
+  to: string,
+): Promise<PayrollRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("payroll_report", { p_from: from, p_to: to });
+  if (error) fail("fetchPayroll", error);
+  const num = (v: any) => (v == null ? 0 : Number(v));
+  const opt = (v: any) => (v == null ? null : Number(v));
+  return (data ?? []).map((r: any) => ({
+    employeeId: r.employee_id,
+    employeeName: r.employee_name ?? null,
+    employeeNumber: r.employee_number ?? null,
+    jobTitle: r.job_title ?? null,
+    unitCode: r.unit_code ?? null,
+    unitName: r.unit_name ?? null,
+    basis: r.basis ?? null,
+    daysWorked: num(r.days_worked),
+    hours: num(r.hours),
+    labourCost: num(r.labour_cost),
+    avgHourly: opt(r.avg_hourly),
+    openPunches: num(r.open_punches),
+    hoursWereCorrected: Boolean(r.hours_were_corrected),
+  }));
+}
+
+// ── Labour productivity, the honest "sales per staff" (0138) ───────────────
+// Takings are per outlet, not per server, so there is no true "sales per
+// person" row. `labour_productivity` answers the question underneath it:
+// revenue and covers per labour hour, sales per wage-rupiah, and the head
+// count those hours were spread across. Per-hour is null where there were no
+// hours to divide by.
+export interface ProductivityRow {
+  unitCode: string | null;
+  unitName: string | null;
+  netRevenue: number;
+  covers: number;
+  labourHours: number;
+  labourCost: number;
+  people: number;
+  revenuePerHour: number | null;
+  coversPerHour: number | null;
+  salesToLabour: number | null;
+  daysWithData: number;
+}
+
+export async function fetchProductivity(
+  from: string,
+  to: string,
+): Promise<ProductivityRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("labour_productivity", { p_from: from, p_to: to });
+  if (error) fail("fetchProductivity", error);
+  const num = (v: any) => (v == null ? 0 : Number(v));
+  const opt = (v: any) => (v == null ? null : Number(v));
+  return (data ?? []).map((r: any) => ({
+    unitCode: r.unit_code ?? null,
+    unitName: r.unit_name ?? null,
+    netRevenue: num(r.net_revenue),
+    covers: num(r.covers),
+    labourHours: num(r.labour_hours),
+    labourCost: num(r.labour_cost),
+    people: num(r.people),
+    revenuePerHour: opt(r.revenue_per_hour),
+    coversPerHour: opt(r.covers_per_hour),
+    salesToLabour: opt(r.sales_to_labour),
+    daysWithData: num(r.days_with_data),
+  }));
+}
+
+// ── Sales by channel (0139) ────────────────────────────────────────────────
+// Where the takings came from — the till, takeaway, a delivery platform that
+// keeps a cut. `sales_by_channel` groups revenue_daily by channel over a
+// range: gross, the commission taken and its percent of gross, net, covers,
+// weighted average spend, and the channel's share of net. REVENUE-gated.
+export interface SalesChannelRow {
+  channelCode: string | null;
+  channelName: string | null;
+  channelKind: string | null;
+  gross: number;
+  commission: number;
+  net: number;
+  covers: number;
+  avgSpend: number | null;
+  commissionPercent: number | null;
+  shareOfNet: number | null;
+  daysWithData: number;
+}
+
+export async function fetchSalesByChannel(
+  from: string,
+  to: string,
+): Promise<SalesChannelRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("sales_by_channel", { p_from: from, p_to: to });
+  if (error) fail("fetchSalesByChannel", error);
+  const num = (v: any) => (v == null ? 0 : Number(v));
+  const opt = (v: any) => (v == null ? null : Number(v));
+  return (data ?? []).map((r: any) => ({
+    channelCode: r.channel_code ?? null,
+    channelName: r.channel_name ?? null,
+    channelKind: r.channel_kind ?? null,
+    gross: num(r.gross),
+    commission: num(r.commission),
+    net: num(r.net),
+    covers: num(r.covers),
+    avgSpend: opt(r.avg_spend),
+    commissionPercent: opt(r.commission_percent),
+    shareOfNet: opt(r.share_of_net),
+    daysWithData: num(r.days_with_data),
+  }));
+}

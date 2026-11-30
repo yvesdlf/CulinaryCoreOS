@@ -33,7 +33,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3, Download, Printer, TriangleAlert, Wallet, Users, Boxes, Wine,
-  ShieldCheck, LineChart, FileSearch, ChefHat, Wrench,
+  ShieldCheck, LineChart, FileSearch, ChefHat, Wrench, BedDouble, Scale,
+  DoorOpen, ClipboardList, Receipt, Gauge, Store,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -66,6 +67,13 @@ import {
   fetchTraceability, traceabilityCaveats, type TraceabilityRow,
   fetchProduction, productionCaveats, type ProductionRow,
   fetchMaintenance, maintenanceCaveats, type MaintenanceRow,
+  fetchHousekeeping, housekeepingCaveats, type HousekeepingRow,
+  fetchHrCases, hrCasesCaveats, type HrCaseRow,
+  fetchRequests, requestsCaveats, type RequestsRow,
+  fetchHandover, handoverCaveats, type HandoverRow,
+  fetchPayroll, type PayrollRow,
+  fetchProductivity, type ProductivityRow,
+  fetchSalesByChannel, type SalesChannelRow,
 } from "@/data/reports";
 import { TrendChart, type TrendPoint } from "@/components/shared/trend-chart";
 
@@ -99,6 +107,9 @@ export function ReportsPage() {
 
   const [profit, setProfit] = useState<UnitProfitRow[]>([]);
   const [labour, setLabour] = useState<LabourRow[]>([]);
+  const [payroll, setPayroll] = useState<PayrollRow[]>([]);
+  const [productivity, setProductivity] = useState<ProductivityRow[]>([]);
+  const [sales, setSales] = useState<SalesChannelRow[]>([]);
   const [goods, setGoods] = useState<GoodsRow[]>([]);
   const [payables, setPayables] = useState<PayableRow[]>([]);
   const [pour, setPour] = useState<PourCostRow[]>([]);
@@ -107,6 +118,10 @@ export function ReportsPage() {
   const [lots, setLots] = useState<TraceabilityRow[]>([]);
   const [production, setProduction] = useState<ProductionRow[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceRow[]>([]);
+  const [housekeeping, setHousekeeping] = useState<HousekeepingRow[]>([]);
+  const [hrCases, setHrCases] = useState<HrCaseRow[]>([]);
+  const [frontDoor, setFrontDoor] = useState<RequestsRow[]>([]);
+  const [handover, setHandover] = useState<HandoverRow[]>([]);
   const [grain, setGrain] = useState<TrendGrain>("week");
   const [loading, setLoading] = useState(true);
   /*
@@ -129,7 +144,7 @@ export function ReportsPage() {
        * and an empty labour one — not a blank page because one of six reads
        * was refused.
        */
-      const [p, l, g, a, pc, h, tr, lt, pr, mt] = await Promise.all([
+      const [p, l, g, a, pc, h, tr, lt, pr, mt, hk, hc, rq, hv, pay, prod, sl] = await Promise.all([
         fetchUnitProfit(from, to).catch(() => []),
         fetchLabourAgainstRevenue(from, to).catch(() => []),
         fetchCostOfGoods(from, to).catch(() => []),
@@ -146,10 +161,31 @@ export function ReportsPage() {
         // Maintenance is gated outright too: a reader without it gets an
         // empty report rather than a partial one, which the caveats say.
         fetchMaintenance(from, to).catch(() => []),
+        // And Housekeeping, gated the same way.
+        fetchHousekeeping(from, to).catch(() => []),
+        // HR cases are not section-gated at all: `can_see_case` decides, so
+        // an empty result here is normal rather than a refusal.
+        fetchHrCases(from, to).catch(() => []),
+        // Requests are readable by every member of the venue — no section
+        // and no unit — so this one should never come back empty for access.
+        fetchRequests(from, to).catch(() => []),
+        fetchHandover(from, to).catch(() => []),
+        // Payroll: per-person labour, gated through labour_cost_daily like the
+        // labour report, so a reader without Pay gets an empty one.
+        fetchPayroll(from, to).catch(() => []),
+        // Labour productivity: revenue and covers per labour hour, gated
+        // through unit_profit_daily (REVENUE+PAY) like profit and labour.
+        fetchProductivity(from, to).catch(() => []),
+        // Sales by channel: where the takings came from, REVENUE-gated like
+        // the trend and profit reports.
+        fetchSalesByChannel(from, to).catch(() => []),
       ]);
-      setProfit(p); setLabour(l); setGoods(g);
+      setProfit(p); setLabour(l); setGoods(g); setPayroll(pay);
+      setProductivity(prod);
+      setSales(sl);
       setPayables(a); setPour(pc); setHygiene(h); setTrend(tr); setLots(lt);
-      setProduction(pr); setMaintenance(mt);
+      setProduction(pr); setMaintenance(mt); setHousekeeping(hk);
+      setHrCases(hc); setFrontDoor(rq); setHandover(hv);
     } catch (err) {
       toast.error("Could not load the reports", { description: said(err) });
     } finally {
@@ -266,7 +302,10 @@ export function ReportsPage() {
         <TabsList className="print:hidden">
           <TabsTrigger value="trend"><LineChart className="size-4" />Trend</TabsTrigger>
           <TabsTrigger value="profit"><BarChart3 className="size-4" />Profit</TabsTrigger>
+          <TabsTrigger value="sales"><Store className="size-4" />Sales</TabsTrigger>
           <TabsTrigger value="labour"><Users className="size-4" />Labour</TabsTrigger>
+          <TabsTrigger value="payroll"><Receipt className="size-4" />Payroll</TabsTrigger>
+          <TabsTrigger value="productivity"><Gauge className="size-4" />Productivity</TabsTrigger>
           <TabsTrigger value="goods"><Boxes className="size-4" />Cost of goods</TabsTrigger>
           <TabsTrigger value="payables"><Wallet className="size-4" />Owed</TabsTrigger>
           <TabsTrigger value="pour"><Wine className="size-4" />Pour cost</TabsTrigger>
@@ -274,6 +313,10 @@ export function ReportsPage() {
           <TabsTrigger value="traceability"><FileSearch className="size-4" />Traceability</TabsTrigger>
           <TabsTrigger value="production"><ChefHat className="size-4" />Production</TabsTrigger>
           <TabsTrigger value="maintenance"><Wrench className="size-4" />Maintenance</TabsTrigger>
+          <TabsTrigger value="housekeeping"><BedDouble className="size-4" />Housekeeping</TabsTrigger>
+          <TabsTrigger value="hr"><Scale className="size-4" />HR cases</TabsTrigger>
+          <TabsTrigger value="requests"><DoorOpen className="size-4" />Requests</TabsTrigger>
+          <TabsTrigger value="handover"><ClipboardList className="size-4" />Handover</TabsTrigger>
         </TabsList>
 
         <TabsContent value="trend" className="mt-4 space-y-4">
@@ -409,6 +452,155 @@ export function ReportsPage() {
                     <TableCell className="text-right tabular-nums">{r.hours ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(r.labourCost)}</TableCell>
                     <TableCell className="text-right tabular-nums">{pct(r.labourPercentOfNet)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="payroll" className="mt-4 space-y-3">
+          <ReportHead
+            blurb="What each person's time cost over the period, one line per person per outlet. The effective hourly is the cost divided by the hours worked, not a rate read off one day — so a mid-period raise shows up as a blended figure. You see the outlets whose Pay you hold."
+            empty={payroll.length === 0}
+            onExport={() => exportCsv("payroll",
+              ["employee","number","role","outlet","basis","days worked","hours",
+               "labour cost","effective hourly","open punches","hours corrected"],
+              payroll.map((r) => [r.employeeName ?? "", r.employeeNumber ?? "",
+                r.jobTitle ?? "", r.unitName ?? "", r.basis ?? "", r.daysWorked,
+                r.hours, r.labourCost, r.avgHourly ?? "", r.openPunches,
+                r.hoursWereCorrected ? "yes" : "no"]))}
+          />
+          {payroll.length > 0 && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Employee</TableHead><TableHead>Role</TableHead>
+                <TableHead>Outlet</TableHead>
+                <TableHead className="text-right">Days</TableHead>
+                <TableHead className="text-right">Hours</TableHead>
+                <TableHead className="text-right">Labour</TableHead>
+                <TableHead className="text-right">Eff. hourly</TableHead>
+                <TableHead>Notes</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {payroll.map((r) => (
+                  <TableRow key={`${r.employeeId}-${r.unitCode}`}>
+                    <TableCell className="font-medium whitespace-nowrap">
+                      {r.employeeName ?? "—"}
+                      {r.employeeNumber && (
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          {r.employeeNumber}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{r.jobTitle ?? "—"}</TableCell>
+                    <TableCell>{r.unitName ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.daysWorked}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.hours}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.labourCost)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.avgHourly)}</TableCell>
+                    <TableCell className="space-x-1">
+                      {r.hoursWereCorrected && (
+                        <Badge variant="outline">hours corrected</Badge>
+                      )}
+                      {r.openPunches > 0 && (
+                        <Badge variant="outline">{r.openPunches} open</Badge>
+                      )}
+                      {!r.hoursWereCorrected && r.openPunches === 0 && "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="productivity" className="mt-4 space-y-3">
+          <ReportHead
+            blurb={'What an hour of labour earned, per outlet. Takings are recorded per outlet, not per server, so there is no true "sales per person" — this is the honest version: revenue and covers per labour hour, and how many rupiah of sales each rupiah of wages brought in. Per-hour is blank where no hours were worked.'}
+            empty={productivity.length === 0}
+            onExport={() => exportCsv("labour-productivity",
+              ["outlet","net revenue","covers","labour hours","labour cost",
+               "people","revenue per hour","covers per hour","sales per wage-rupiah"],
+              productivity.map((r) => [r.unitName ?? "", r.netRevenue, r.covers,
+                r.labourHours, r.labourCost, r.people, r.revenuePerHour ?? "",
+                r.coversPerHour ?? "", r.salesToLabour ?? ""]))}
+          />
+          {productivity.length > 0 && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Outlet</TableHead>
+                <TableHead className="text-right">Net revenue</TableHead>
+                <TableHead className="text-right">Covers</TableHead>
+                <TableHead className="text-right">Hours</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead className="text-right">Rev / hour</TableHead>
+                <TableHead className="text-right">Covers / hour</TableHead>
+                <TableHead className="text-right">Sales : wages</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {productivity.map((r) => (
+                  <TableRow key={r.unitCode ?? r.unitName ?? Math.random()}>
+                    <TableCell className="font-medium">{r.unitName ?? "\u2014"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.netRevenue)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.covers}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.labourHours}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.people}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.revenuePerHour)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.coversPerHour === null ? "\u2014" : r.coversPerHour.toFixed(2)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.salesToLabour === null ? "\u2014" : `${r.salesToLabour.toFixed(2)}\u00d7`}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="sales" className="mt-4 space-y-3">
+          <ReportHead
+            blurb="Where the takings came from, by channel. Gross is what guests paid; commission is what a delivery platform kept; net is what the venue kept. The share is of net, so a delivery line that looks large at gross reads honestly after its cut. Average spend is net over covers."
+            empty={sales.length === 0}
+            onExport={() => exportCsv("sales-by-channel",
+              ["channel","kind","gross","commission","commission %","net","covers",
+               "avg spend","share of net %"],
+              sales.map((r) => [r.channelName ?? "", r.channelKind ?? "", r.gross,
+                r.commission, r.commissionPercent ?? "", r.net, r.covers,
+                r.avgSpend ?? "", r.shareOfNet ?? ""]))}
+          />
+          {sales.length > 0 && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Channel</TableHead>
+                <TableHead className="text-right">Gross</TableHead>
+                <TableHead className="text-right">Commission</TableHead>
+                <TableHead className="text-right">Net</TableHead>
+                <TableHead className="text-right">Covers</TableHead>
+                <TableHead className="text-right">Avg spend</TableHead>
+                <TableHead className="text-right">Share</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {sales.map((r) => (
+                  <TableRow key={r.channelCode ?? r.channelName ?? Math.random()}>
+                    <TableCell className="font-medium">{r.channelName ?? "\u2014"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.gross)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.commission > 0
+                        ? <span>{money(r.commission)}{r.commissionPercent !== null && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              {r.commissionPercent.toFixed(1)}%
+                            </span>)}</span>
+                        : "\u2014"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.net)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.covers}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.avgSpend)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.shareOfNet === null ? "\u2014" : `${r.shareOfNet.toFixed(1)}%`}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -983,6 +1175,551 @@ export function ReportsPage() {
             </Table>
           )}
         </TabsContent>
+
+        {/* ── Housekeeping (0132) ─────────────────────────────────────────── */}
+        <TabsContent value="housekeeping" className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">
+              One row per room worked, ordered by what failed inspection.
+              Rooms out of service are listed although they have no tasks —
+              they have none because they are out of service, and that is
+              usually the line worth raising.
+            </p>
+            <ExportMenu
+              disabled={housekeeping.length === 0}
+              build={() => ({
+                title: "The rooms, and the ones nobody checked",
+                venue: venue?.name ?? "This venue",
+                period: period.label,
+                printedOn: printedOn.toISOString().slice(0, 10),
+                caveats: housekeepingCaveats(housekeeping),
+                columns: [
+                  { label: "Room" }, { label: "Type" }, { label: "Floor" },
+                  { label: "State" }, { label: "Occupancy" },
+                  { label: "Days in state", numeric: true },
+                  { label: "Tasks", numeric: true },
+                  { label: "Finished", numeric: true },
+                  { label: "Unfinished", numeric: true },
+                  { label: "Sent back", numeric: true },
+                  { label: "Awaiting inspection", numeric: true },
+                  { label: "Inspections", numeric: true },
+                  { label: "Failed", numeric: true },
+                  { label: "Time allowed (min)", numeric: true },
+                  { label: "Time taken (min)", numeric: true },
+                  { label: "Attendants", numeric: true },
+                  { label: "Concerns" },
+                ],
+                rows: housekeeping.map((r) => [
+                  r.roomNumber ?? "no room", r.roomType ?? "", r.floor ?? "",
+                  r.roomState ?? "", r.occupancy ?? "",
+                  r.daysInState ?? "",
+                  r.tasks, r.finished, r.unfinished, r.rejected,
+                  r.awaitingInspection, r.inspections, r.inspectionsFailed,
+                  r.standardMinutes, r.actualMinutes, r.attendants,
+                  r.concerns.join("; "),
+                ]),
+              })}
+            />
+          </div>
+
+          {housekeepingCaveats(housekeeping).map((c) => (
+            <p key={c} className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{c}</span>
+            </p>
+          ))}
+
+          {housekeeping.length === 0 ? (
+            <EmptyState icon={BedDouble} title="No rooms worked in this period">
+              A room appears here when it was cleaned in the period, or when it
+              is out of service. Nothing at all means either no sheets were
+              worked or you do not have Housekeeping access — this report is
+              gated, so an empty one may be empty only for you.
+            </EmptyState>
+          ) : (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Room</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead className="text-right">Cleans</TableHead>
+                <TableHead className="text-right">Inspected</TableHead>
+                <TableHead className="text-right">Time</TableHead>
+                <TableHead>Concerns</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {housekeeping.map((r) => (
+                  <TableRow key={r.roomId ?? "no-room"}>
+                    <TableCell>
+                      {r.roomId == null ? (
+                        <span className="text-muted-foreground italic">no room</span>
+                      ) : (
+                        <>
+                          <span className="font-medium">{r.roomNumber}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {r.roomType}
+                            {r.floor && ` \u00b7 floor ${r.floor}`}
+                          </span>
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.roomState == null
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : <>
+                            {r.roomState.toLowerCase().replace(/_/g, " ")}
+                            {r.daysInState != null && r.daysInState > 0 && (
+                              <span className="block text-xs text-muted-foreground">
+                                {r.daysInState}d
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.tasks === 0
+                        ? <span className="text-muted-foreground">none</span>
+                        : <>
+                            {r.finished} of {r.tasks}
+                            {r.unfinished > 0 && (
+                              <span className="block text-xs text-muted-foreground">
+                                {r.unfinished} unfinished
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.inspections === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : <>
+                            {r.inspections - r.inspectionsFailed} passed
+                            {r.inspectionsFailed > 0 && (
+                              <span className="block text-xs text-status-warning">
+                                {r.inspectionsFailed} failed
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    {/*
+                      Time taken against time allowed, as a pair rather than a
+                      ratio: a percentage with no denominator beside it is the
+                      number that gets somebody disciplined.
+                    */}
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.standardMinutes === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : <>
+                            {Math.round(r.actualMinutes / 60 * 10) / 10}h
+                            <span className="block text-xs text-muted-foreground">
+                              of {Math.round(r.standardMinutes / 60 * 10) / 10}h allowed
+                            </span>
+                          </>}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.concerns.length === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : r.concerns.map((c) => (
+                            <span
+                              key={c}
+                              className={
+                                c.startsWith("out of service")
+                                  ? "block text-status-danger"
+                                  : c.startsWith("not a room")
+                                    ? "block text-muted-foreground"
+                                    : "block text-status-warning"
+                              }
+                            >{c}</span>
+                          ))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        {/* ── HR cases (0133) ─────────────────────────────────────────────── */}
+        <TabsContent value="hr" className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">
+              The shape of the caseload: how many, of what kind, how old, and
+              how many were closed without anybody recording what was decided.
+              No names and no summaries — this sheet leaves the system as a
+              file and the case does not.
+            </p>
+            <ExportMenu
+              disabled={hrCases.length === 0}
+              build={() => ({
+                title: "The caseload",
+                venue: venue?.name ?? "This venue",
+                period: period.label,
+                printedOn: printedOn.toISOString().slice(0, 10),
+                caveats: hrCasesCaveats(hrCases),
+                columns: [
+                  { label: "Reference" }, { label: "Kind" }, { label: "Status" },
+                  { label: "Opened" }, { label: "Closed" },
+                  { label: "Days", numeric: true },
+                  { label: "Participants", numeric: true },
+                  { label: "Last changed" },
+                  { label: "Outcome recorded" },
+                  { label: "Concerns" },
+                ],
+                rows: hrCases.map((r) => [
+                  r.reference, r.kind, r.status, r.openedOn, r.closedOn ?? "",
+                  r.daysOpen, r.participants, r.lastChangedOn ?? "",
+                  r.hasOutcome ? "yes" : "no",
+                  r.concerns.join("; "),
+                ]),
+              })}
+            />
+          </div>
+
+          {hrCasesCaveats(hrCases).map((c) => (
+            <p key={c} className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{c}</span>
+            </p>
+          ))}
+
+          {hrCases.length === 0 ? (
+            <EmptyState icon={Scale} title="No cases you can see in this period">
+              HR cases are not governed by section access. A case is visible to
+              the people named on it and to the venue's owner, so an empty
+              report here does not mean the venue has no cases — it means none
+              of them are yours.
+            </EmptyState>
+          ) : (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Case</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Age</TableHead>
+                <TableHead className="text-right">On it</TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead>Concerns</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {hrCases.map((r) => (
+                  <TableRow key={r.caseId}>
+                    <TableCell>
+                      <span className="font-medium">{r.reference}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {r.kind.toLowerCase()}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.status.toLowerCase().replace(/_/g, " ")}
+                      <span className="block text-xs text-muted-foreground">
+                        {r.closedOn ? `closed ${r.closedOn}` : `opened ${r.openedOn}`}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.daysOpen}d
+                      {/* Only meaningful while it is still running. */}
+                      {r.closedOn == null && r.lastChangedOn != null && (
+                        <span className="block text-xs text-muted-foreground">
+                          touched {r.lastChangedOn}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.participants}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.closedOn == null
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : r.hasOutcome
+                          ? <span className="text-muted-foreground">recorded</span>
+                          : <span className="text-status-danger">none</span>}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.concerns.length === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : r.concerns.map((c) => (
+                            <span
+                              key={c}
+                              className={
+                                c.startsWith("closed with no outcome")
+                                  ? "block text-status-danger"
+                                  : "block text-status-warning"
+                              }
+                            >{c}</span>
+                          ))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        {/* ── Requests (0134) ─────────────────────────────────────────────── */}
+        <TabsContent value="requests" className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">
+              One row per kind of request, because the promise is made by the
+              kind rather than by the department. Still waiting and answered
+              late are kept apart: the first is a list of people, the second
+              is history.
+            </p>
+            <ExportMenu
+              disabled={frontDoor.length === 0}
+              build={() => ({
+                title: "The front door",
+                venue: venue?.name ?? "This venue",
+                period: period.label,
+                printedOn: printedOn.toISOString().slice(0, 10),
+                caveats: requestsCaveats(frontDoor),
+                columns: [
+                  { label: "Kind" }, { label: "Goes to" },
+                  { label: "Promise (hours)", numeric: true },
+                  { label: "Raised", numeric: true },
+                  { label: "Acknowledged", numeric: true },
+                  { label: "Resolved", numeric: true },
+                  { label: "Rejected", numeric: true },
+                  { label: "Became work orders", numeric: true },
+                  { label: "Answered late", numeric: true },
+                  { label: "No promise", numeric: true },
+                  { label: "Open now", numeric: true },
+                  { label: "Overdue now", numeric: true },
+                  { label: "Never acknowledged", numeric: true },
+                  { label: "Avg hours to answer", numeric: true },
+                  { label: "Avg hours to resolve", numeric: true },
+                  { label: "Oldest open (days)", numeric: true },
+                  { label: "Concerns" },
+                ],
+                rows: frontDoor.map((r) => [
+                  r.typeName, r.unitName ?? "",
+                  r.respondWithinHours ?? "",
+                  r.raised, r.acknowledged, r.resolved, r.rejected, r.converted,
+                  r.answeredLate, r.noPromise, r.stillOpen, r.overdueNow,
+                  r.neverAcknowledged,
+                  r.avgHoursToAcknowledge ?? "", r.avgHoursToResolve ?? "",
+                  r.oldestOpenDays ?? "",
+                  r.concerns.join("; "),
+                ]),
+              })}
+            />
+          </div>
+
+          {requestsCaveats(frontDoor).map((c) => (
+            <p key={c} className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{c}</span>
+            </p>
+          ))}
+
+          {frontDoor.length === 0 ? (
+            <EmptyState icon={DoorOpen} title="Nothing came through the front door">
+              Every member of the venue can read every request, so unlike the
+              other reports here an empty one is not about your access. Either
+              nothing was raised in this period, or nothing is open.
+            </EmptyState>
+          ) : (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Kind</TableHead>
+                <TableHead>Goes to</TableHead>
+                <TableHead className="text-right">Raised</TableHead>
+                <TableHead className="text-right">Answered</TableHead>
+                <TableHead className="text-right">Waiting</TableHead>
+                <TableHead>Concerns</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {frontDoor.map((r) => (
+                  <TableRow key={r.typeId}>
+                    <TableCell>
+                      <span className="font-medium">{r.typeName}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {r.respondWithinHours == null
+                          ? "no promise"
+                          : `within ${r.respondWithinHours}h`}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {r.unitName ?? <span>{"\u2014"}</span>}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.raised}
+                      {r.rejected > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {r.rejected} rejected
+                        </span>
+                      )}
+                    </TableCell>
+                    {/* Of the period: how fast, and how many too slow. */}
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.avgHoursToAcknowledge == null
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : <>
+                            {r.avgHoursToAcknowledge}h
+                            {r.answeredLate > 0 && (
+                              <span className="block text-xs text-status-warning">
+                                {r.answeredLate} late
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    {/* As of today: people, not history. */}
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.stillOpen === 0
+                        ? <span className="text-muted-foreground">none</span>
+                        : <>
+                            {r.stillOpen}
+                            {r.overdueNow > 0 && (
+                              <span className="block text-xs text-status-danger">
+                                {r.overdueNow} past the promise
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.concerns.length === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : r.concerns.map((c) => (
+                            <span
+                              key={c}
+                              className={
+                                c.includes("still waiting")
+                                  ? "block text-status-danger"
+                                  : "block text-status-warning"
+                              }
+                            >{c}</span>
+                          ))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        {/* ── Handover (0135) ─────────────────────────────────────────────── */}
+        <TabsContent value="handover" className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">
+              One row per department: whether it kept the chain, and where it
+              broke. Drafts come first, because a handover nobody published is
+              the failure that feels like success — the writer handed over
+              nothing and believes they did.
+            </p>
+            <ExportMenu
+              disabled={handover.length === 0}
+              build={() => ({
+                title: "What the last shift left behind",
+                venue: venue?.name ?? "This venue",
+                period: period.label,
+                printedOn: printedOn.toISOString().slice(0, 10),
+                caveats: handoverCaveats(handover),
+                columns: [
+                  { label: "Department" },
+                  { label: "Days in period", numeric: true },
+                  { label: "Days covered", numeric: true },
+                  { label: "Days missing", numeric: true },
+                  { label: "Longest gap (days)", numeric: true },
+                  { label: "Written", numeric: true },
+                  { label: "Drafts", numeric: true },
+                  { label: "Published", numeric: true },
+                  { label: "Acknowledged", numeric: true },
+                  { label: "Never acknowledged", numeric: true },
+                  { label: "Empty", numeric: true },
+                  { label: "Items", numeric: true },
+                  { label: "Safety items", numeric: true },
+                  { label: "Avg hours to acknowledge", numeric: true },
+                  { label: "Concerns" },
+                ],
+                rows: handover.map((r) => [
+                  r.unitName, r.daysInPeriod, r.daysCovered, r.daysMissing,
+                  r.longestGapDays, r.written, r.drafts, r.published,
+                  r.acknowledged, r.neverAcknowledged, r.emptyHandovers,
+                  r.items, r.safetyItems, r.avgHoursToAcknowledge ?? "",
+                  r.concerns.join("; "),
+                ]),
+              })}
+            />
+          </div>
+
+          {handoverCaveats(handover).map((c) => (
+            <p key={c} className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{c}</span>
+            </p>
+          ))}
+
+          {handover.length === 0 ? (
+            <EmptyState icon={ClipboardList} title="No handovers you can see">
+              A row appears for every department in the venue. An empty report
+              means you do not have Handover access — unlike the other reports
+              here, this one returns nothing at all rather than a list of
+              departments with nought against each, because that would read as
+              nobody having written one.
+            </EmptyState>
+          ) : (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Department</TableHead>
+                <TableHead className="text-right">Covered</TableHead>
+                <TableHead className="text-right">Longest gap</TableHead>
+                <TableHead className="text-right">Read</TableHead>
+                <TableHead className="text-right">Items</TableHead>
+                <TableHead>Concerns</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {handover.map((r) => (
+                  <TableRow key={r.unitId}>
+                    <TableCell>
+                      <span className="font-medium">{r.unitName}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {r.written} written
+                        {r.drafts > 0 && `, ${r.drafts} still a draft`}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.daysCovered} of {r.daysInPeriod}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.longestGapDays === 0
+                        ? <span className="text-muted-foreground">none</span>
+                        : `${r.longestGapDays}d`}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.published === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : <>
+                            {r.acknowledged} of {r.published}
+                            {r.avgHoursToAcknowledge != null && (
+                              <span className="block text-xs text-muted-foreground">
+                                after {r.avgHoursToAcknowledge}h
+                              </span>
+                            )}
+                          </>}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {r.items}
+                      {r.safetyItems > 0 && (
+                        <span className="block text-xs text-status-warning">
+                          {r.safetyItems} safety
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {r.concerns.length === 0
+                        ? <span className="text-muted-foreground">{"\u2014"}</span>
+                        : r.concerns.map((c) => (
+                            <span
+                              key={c}
+                              className={
+                                c.includes("never published")
+                                  ? "block text-status-danger"
+                                  : "block text-status-warning"
+                              }
+                            >{c}</span>
+                          ))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
       </Tabs>
       )}
     </div>
@@ -1069,6 +1806,10 @@ const REPORT_NAMES: Record<string, string> = {
   traceability: "Lot traceability",
   production: "Planned against made",
   maintenance: "What broke, and what was never checked",
+  housekeeping: "The rooms, and the ones nobody checked",
+  hr: "The caseload",
+  requests: "The front door",
+  handover: "What the last shift left behind",
 };
 
 function ReportHead({ blurb, empty, onExport }: {

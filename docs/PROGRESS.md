@@ -1776,6 +1776,380 @@ Nine commits on `chore/pr-workflow-and-docs`, since merged to `main`.
       the report showed a venue with two machines. A modulus is only a spread
       if it shares no factor with the range.
 
+- [x] **Housekeeping had five views and no rooms** (0132). 0056 built the
+      module in September with `housekeeping_board`, `housekeeping_workload`,
+      `rooms_to_inspect`, `my_rooms` and `housekeeping_replenishment` over it.
+      The venue had four room types and **zero rooms**, so not one of those
+      five had ever rendered a row. `housekeeping_report` is one row per room
+      worked, ordered by what failed inspection.
+
+      Three things the first version of it got wrong, all found by looking at
+      the output rather than by the function erroring.
+
+      **A room out of service disappeared.** It has no tasks *because* it is
+      out of service, so an inner join to the sheet dropped it — and dropped
+      it silently, which is how a room stays off the market for five weeks
+      with nobody raising it. The concern written for it was unreachable code.
+
+      **Every room looked identical.** The seed's status modulus keyed off
+      `length(room_number)`, which is 3 for all twenty-four of them, so each
+      room took the same branch every day and the report showed two dozen
+      identical lines. The same mistake as the maintenance stride from a
+      different direction: a modulus only varies if the thing being divided
+      does.
+
+      **"Out of service 0 days."** `rooms.state_changed_at` is rewritten by
+      trigger whenever an inspection lands, so ages set before the work was
+      seeded were silently put back to today, and every "for n days" figure
+      read nought. Both the seed and the test now write them last.
+
+      And one the test found by disagreeing: minutes were summed over
+      *finished* tasks, which dropped every **rejected** clean. A rejected
+      clean did not finish, but somebody spent forty-five minutes on it and
+      the room was cleaned twice — so excluding it flattered exactly the
+      cases a supervisor is looking for. The filter is now `actual_minutes is
+      not null`: did this task consume anybody's time. `finished` stays a
+      count of DONE and INSPECTED, because a rejected clean is not finished
+      work even though it was paid for.
+
+      Proved by 21 checks in `supabase/tests/71_*.sql`, three verified by
+      breaking the function first: an inner join loses the out-of-service
+      room, filtering minutes on status takes 80 allowed and 100 taken down to
+      50 and 55, and dropping the venue scope puts another venue's floors in
+      the sheet.
+
+- [x] **The housekeeping seed had to seed the rota, and that is the finding.**
+      0056 refuses to assign housekeeping to anybody without a PUBLISHED
+      shift that day, and `shifts` was empty too — so a seed that simply
+      assigned work would have failed on its first row. `seed_housekeeping.sql`
+      publishes the shifts the work actually needs: twenty-four rooms over
+      three floors, fifty-six shifts, two hundred and fourteen tasks and a
+      hundred and forty-five inspections, twenty-six of them failed.
+
+      It is not a rota seed and does not pretend to be one. But it does mean
+      `housekeeping_workload` and `my_rooms` have rows for the first time as
+      well, which is three views brought to life rather than one.
+
+      Also recorded here because it was not obvious: a guest room **is** a
+      location in this schema — `rooms.location_id` is unique — so the seed
+      creates one location per room. Maintenance and hygiene hang their own
+      records off the same place, which is the reason for the rule: a work
+      order raised "in 305" and a room called 305 have to be the same row or
+      neither module can answer the other's question.
+
+- [x] **A test that only passed because a section had no data.** Seeding
+      housekeeping turned test 30 red: it counted every row in
+      `rooms_to_inspect` and expected one, which held only while the demo
+      database had no rooms in it. Giving the venue rooms — some of them
+      legitimately awaiting inspection — made it two.
+
+      Nothing was wrong behind it, but the assertion was wrong before the
+      seed existed: a count of one would have been just as green if the
+      task under test had vanished and somebody else's room had appeared.
+      What the line means is that the room the attendant just finished is
+      visible to a colleague, and it now says that instead.
+
+      Worth watching for in the three sections still to be seeded. An
+      absolute count over a shared view is a false pass waiting for data.
+
+- [x] **HR cases: a report that has to say whose caseload it is** (0133).
+      Fourth of the six, and the first with a different access shape.
+      Production, Maintenance and Housekeeping are section-gated — hold the
+      section, see everything in it. `hr_cases` is not in
+      `section_read_rules` at all: its read rule is `can_see_case`, a
+      participant by user id or by email, or the organisation's owner.
+
+      So the report is **intrinsically partial**, and two readers holding
+      identical sections correctly see different reports. A head of HR who is
+      not a participant on a case cannot see it, and "3 open cases" shown to
+      somebody who can see three of eleven would be read at a meeting as the
+      venue's caseload, written into minutes, and acted on. Every row carries
+      `reader_sees_all`, true only for an owner — the same shape as the
+      traceability report's `reader_sees_movements`, for the same reason.
+
+      **It deliberately carries no names, summaries, detail or outcome text.**
+      Not because the reader may not see them — they may, or the case would
+      not be in the result — but because this exports to CSV, Excel, Word and
+      PDF, and those files leave the system. A list of disciplinary cases
+      against named employees, mailed round a weekly management meeting, is a
+      disclosure the database cannot take back. `has_outcome` says whether
+      anything was written down, which is the finding; the words stay in the
+      application. That is a judgement rather than a schema rule, so test 72
+      pins it structurally: the day somebody adds `employee_name`, the suite
+      goes red and they have to argue with the comment above it.
+
+      Proved by 21 checks in `supabase/tests/72_*.sql`, two verified by
+      breaking the function first: forcing `reader_sees_all` true makes a
+      partial report claim to be whole, and dropping the venue scope puts
+      another venue's caseload in the sheet — which, because the reader owns
+      that other venue, would also have flipped `reader_sees_all` on.
+
+- [x] **Two date bugs in the HR seed, both of which still looked like
+      dates.** `seed_hr_cases.sql` set "when was this last touched" in a
+      later UPDATE as `opened_on - current_date`, which is negative for a
+      case opened in the past; Postgres keeps the sign through `%`, so
+      subtracting it put `updated_at` three weeks into the **future** and the
+      "nothing changed on it" concern could never fire on any row.
+
+      Corrected, it then reported a case opened 34 days ago as "nothing
+      changed for 37 days" — changed before it existed. The staleness now
+      lives in the insert where it can be clamped to the case's own age.
+
+      Recorded because neither looked wrong. A date in the future and a date
+      before the record began both render as a date, and the only reason
+      either was caught is that the concerns they drive were conspicuously
+      absent from every row.
+
+- [x] **`hr_cases` has no history at all.** Found while writing the report
+      rather than looking for it. There is no case event table — `hr_cases`
+      and `hr_case_participants` are the whole module — and `hr_cases` is not
+      in `audited_tables` either, so the most sensitive records in the system
+      are the only ones with no field-level history. "When was this last
+      touched" can therefore only be answered by `updated_at`, which moves on
+      any edit; the report's concern says "changed", not "worked on", because
+      that is all it can honestly say. **Not closed here.**
+
+- [x] **The front door, and how long it took anybody to answer it** (0134).
+      Fifth of the six. 0066 gave the venue one front door and five request
+      types have existed since it was created; not one request had ever been
+      raised, so the Requests screen, the chaser in 0068 and this report were
+      all looking at an empty table.
+
+      **A row is a kind of request, not a department.** The department was the
+      obvious choice and it is wrong: the promise lives on the *type*
+      (`respond_within_hours`), so a department taking "Something is broken"
+      within four hours and "We have run out" within twenty-four has no
+      single figure for whether it answered in time. Aggregating would
+      average two different promises into a number that means nothing. The
+      receiving department rides along on the row instead.
+
+      **Two kinds of lateness, kept apart.** `answered_late` is history — it
+      was answered, after the promise had gone, and nobody can change that.
+      `overdue_now` is a list of people still waiting, and the only figure on
+      the page anybody can act on. Adding them produces something that is
+      neither.
+
+      **A type that promises nothing is not on time.** `respond_within_hours`
+      is nullable, so `respond_by` can be null and `respond_by < now()` is
+      false for it — correct arithmetic, wrong conclusion. Those are counted
+      separately and the configuration gap is named.
+
+      Unlike the four before it this report is the same for everybody:
+      `requests_read` is `org_id in auth_org_ids()` with no section and no
+      unit, which is what "one front door" means. Test 73 asserts that with a
+      reader holding NONE on every section, so the day somebody adds a gate
+      "for tidiness" the suite stops them.
+
+      Proved by 18 checks in `supabase/tests/73_*.sql`.
+
+- [x] **Average time to answer was measured from midnight.** The first
+      version of 0134 averaged from `raised_on::timestamp` — the start of the
+      day a request came in — rather than from `created_at`. Every afternoon
+      request therefore carried eleven or twelve invented hours, and a
+      two-hour promise showed a sixteen-hour average answer time while only
+      two of thirteen were actually late.
+
+      Caught because those two figures contradicted each other on the same
+      row. Nothing else would have: sixteen hours is a plausible number and
+      the column had no second opinion. The test now raises its fixtures at
+      14:00 for the sole purpose of making the wrong answer (24.5) and the
+      right one (10.5) impossible to confuse.
+
+- [x] **A modulus correlated with the thing it was varying against, for the
+      third time this session.** `seed_requests.sql` picked the kind of
+      request with `1 + (i * 5) % 6` while the status cycled on `i % 12`.
+      Twelve is a multiple of six, so the two were not independent and
+      **every rejection in the whole seed** landed on one kind — seven of its
+      thirteen requests rejected, and none anywhere else.
+
+      After `length(room_number)` being 3 for every room and `7i mod 14`
+      taking two values, the pattern is clear enough to write down: a modulus
+      is only a spread if it shares no factor with its range *and* no factor
+      with every other modulus derived from the same counter. All three now
+      hash the index instead.
+
+- [x] **The venue scope here is pinned only as a pair, which the test says.**
+      0134 filters the venue twice — on `requests` in the CTE and on
+      `request_types` in the final join — and either alone is sufficient,
+      since a request can only point at a type in its own organisation.
+      Removing one changes nothing and the check stays green; it goes red
+      only when both are gone. Found by mutating them one at a time and
+      watching nothing happen. Both are kept; the test records why a future
+      reader deleting one as redundant will not be caught.
+
+      Also noted, not changed: "Somewhere needs cleaning" routes to
+      Administration rather than Housekeeping, and three of the five types
+      route to Administration, which looks like a default rather than a
+      decision.
+
+- [x] **Seeding requests turned nine existing checks red, all correctly.**
+      Three files: `15_requests.sql`, `16_escalation.sql`, `21_overview.sql`.
+      Nothing was wrong behind any of them. Every one was an absolute count
+      over a shared table or view that could only ever have been written
+      while that table was empty.
+
+      - *"five of them — the five shapes Part C named"* counted every request
+        type in the venue. It forbade the venue ever configuring a sixth,
+        which was never what the line meant. It now asserts the five named
+        ones exist.
+      - Two `request_load` counts expected one and nought and read 58 and 17.
+        Neither number said anything about the two requests that test raises.
+        They are now scoped to those requests, with a separate check that the
+        load view is counting them — which is the part worth covering.
+      - Four sweeps in `16_escalation.sql` counted everything
+        `chase_unanswered_requests` touched, and two `told_email` reads came
+        back null because somebody else's request sorted first. The sweep
+        returns `request_id`, so they now say "it chased *this*".
+      - Two overview tiles expected one and read 8 and 9. The claim there is
+        that a three-day-old unanswered request is *still counted today* —
+        a statement about a delta — so a baseline is taken first and the
+        delta asserted.
+
+      This is the second time a seed has done it: housekeeping did the same
+      to `30_portal_frontline.sql`. The pattern is worth stating plainly. An
+      absolute count over a shared table is a false pass waiting for data:
+      it passes today because the table is empty, it would pass just as
+      happily if the thing under test vanished and something else appeared,
+      and it goes red the moment anybody adds realistic data. Three of the
+      four kinds above could have been written correctly from the start at no
+      extra cost.
+
+- [x] **What the last shift left behind** (0135). The sixth and last. 0071
+      built the shift handover and nothing had ever been in it, so the board
+      had never shown a row and neither the writing nor the reading half had
+      been looked at.
+
+      One row per department, because the chain is per department: the
+      Kitchen's Tuesday says nothing about whether the Bar wrote one. Three
+      failures, deliberately counted apart because they are not
+      interchangeable — **nothing written**, **written and never published**,
+      and **published and never acknowledged**. Drafts come first: 0071 makes
+      DRAFT mean nobody else can see it, so that department handed over
+      nothing while believing it had.
+
+      A fourth, counted separately again: a handover **published with no
+      items and nothing in the summary**. It satisfies every check in the
+      system and tells the next shift nothing, which is the shape every
+      tick-box process eventually takes.
+
+      Proved by 19 checks in `supabase/tests/74_*.sql`, four verified by
+      breaking the function first: letting a draft count as covered, dropping
+      the trailing edge from the gap calculation (8 days becomes 7), removing
+      the section guard, and inner-joining to the handover table (the
+      department that writes none disappears).
+
+- [x] **The one report in the series that has to check access itself**, and
+      the reason is the grain. Every other one lets row-level security
+      decide: read the gated table as the caller and a reader without the
+      section gets no rows because there are none to get.
+
+      A row here is a *department*, and `business_units` is shared — "the
+      venue's departments, named on every screen". So the row set survived
+      RLS untouched and only the counts came from the gated tables. A reader
+      with no Handover access was handed five departments with nought in
+      every column: a report stating that **nobody in the venue had written a
+      handover all month**, which is a different and much worse claim than
+      "this is not yours to read".
+
+      Found by the test asserting zero rows and getting four. 0135 now checks
+      `can_read_section` explicitly, and both the function and the test say
+      why it is an exception rather than a tidier way of doing the same
+      thing.
+
+      Worth generalising: a report whose grain comes from a shared table does
+      not inherit the gate on its figures. Three of the six in this series
+      take their grain from the gated table itself and are safe by
+      construction; this one does not, and nothing but a test would have said
+      so.
+
+- [x] **The handover seed was not re-runnable, and only the second run said
+      so.** It cleared `handover_items` before `handovers`. 0071 refuses to
+      delete an item from a *published* handover — "the record is what
+      somebody read" — so the first run worked against an empty table and
+      every run after it failed.
+
+      The guard allows the delete once the parent is gone, and `on delete
+      cascade` removes the parent first, so deleting the handover takes its
+      items with it. Reversed, and proved by running it twice and comparing
+      the figures.
+
+      Every seed in this series claims to be safe to run more than once. This
+      is the first one where that claim was false, and it was false in a way
+      no single run could reveal.
+
+- [x] **The handover seed covered half the month the page opens on.** The
+      Reports page defaults to last month; a twenty-eight-day seed ending
+      today covers roughly half of it, so the Handover tab opened reporting
+      twenty-six of thirty-one days missing for every department — an
+      artefact of the seed's length, not of anything the demo venue did.
+      Extended to sixty days, which covers any whole month the period picker
+      offers. Housekeeping's deliberate quiet stretch was widened with it, or
+      it would have shrunk to a rounding error in the longer window.
+
+      Worth checking in the other five: production and housekeeping are
+      twenty-eight days, maintenance ninety, HR cases a hundred and eighty,
+      requests sixty. The short ones are fine because their reports are read
+      for the current period rather than against a month boundary, but it is
+      the kind of thing that looks like a product defect to anybody opening
+      the page cold.
+
+- [ ] **The dashboard counts a draft as a handover.** Found while checking
+      what the handover seed would do to the overview tiles, and **not fixed
+      here** because it is a dashboard change with its own blast radius.
+
+      `unit_overview.last_handover_status` and `last_handover_on` (0074) take
+      the most recent handover for a department with no filter on status, and
+      `overview-tiles.tsx` uses the status only to choose between "no handover
+      written" and "last handover ⟨date⟩" — it never shows that the status is
+      DRAFT.
+
+      So the demo venue's Bar, which writes one every third day and publishes
+      none of them, appears on the dashboard as a department handing over
+      normally. 0071 is explicit that a draft is visible only to its author,
+      so that tile is telling the reader the opposite of what happened.
+
+      It is the precise failure `handover_report` was built to surface, and
+      the tile is actively hiding it. A fix is probably one line in the
+      component — "last handover 17 Nov (draft)" — plus a baseline
+      regeneration.
+
+- [ ] **The visual suite's dashboard does not show what the dashboard shows,
+      and I cannot say why.** Open question, recorded rather than guessed at.
+
+      After `seed_handover.sql`, the running application's dashboard shows
+      "45 unread handovers" in the alert line and "last handover 2026-11-17"
+      on all five department tiles. The container that renders the baselines
+      shows neither: "Unread handovers 0" and "no handover written" on every
+      tile. It does so **reproducibly** — `visual-linux.sh --update` rewrote
+      nothing, and a following check run passed 33 of 33 — so it is not a
+      race.
+
+      What rules out the obvious answers:
+
+      - Same user. `auth.setup.ts` signs in as `demo@culinarycore.local`,
+        which is the account the browser check used.
+      - Same database. The script reads the published Kong port from
+        `docker port` and passes it in; the container's requests figures are
+        the seeded ones.
+      - Same row of the same view. The Administration tile in the baseline
+        shows "2 requests past the promise" **and** "no handover written".
+        `unit_overview` produces both columns in one row, so a reader that
+        can see `requests_overdue` there should see `last_handover_status`
+        too.
+      - The data is visible to that user: querying `unit_overview` as the
+        demo user returns PUBLISHED for four departments and DRAFT for the
+        Bar.
+
+      What this does and does not mean. The baselines are self-consistent
+      with the harness, and CI runs the same harness the same way, so CI will
+      be green — the suite is not broken in the sense of failing. But if the
+      container is screenshotting a dashboard that differs from the one users
+      see, the suite is guarding something other than the product, and that
+      is worth more than the hour I had for it here.
+
+      Next step for whoever picks it up: have the container dump
+      `unit_overview` as it sees it, rather than inferring from pixels.
+
 - [ ] **Custom report builder** (DOC1 RPT-FUNC-005). **Recommended against,
       and recorded here so the decision is visible rather than forgotten.**
       This system's discipline is that a figure carries its caveats —
@@ -1893,3 +2267,43 @@ waiting for an answer.
   platform key** — all three have written recommendations in
   `docs/commercial/`. The AI key question is built both ways and needs no
   further decision to ship; the other two are yours.
+
+### Simphony-grade dashboard (from the R&A research in docs/research/)
+
+- [x] **The dashboard leads with the money, over a period you choose** (0136).
+      The research into Oracle MICROS Simphony found its dashboard leads with
+      a single tile — net sales *today vs same-day-last-week vs
+      same-day-last-year, with variance* — and that CCOS computed every part
+      of this and showed none of it. `financial_summary(from, to)` sums the
+      venue P&L (`unit_profit_daily`) over one range; the dashboard asks three
+      times, for the chosen period, the one before it and the same period a
+      year ago, and sets them side by side with the variance.
+
+      The one subtle rule — what "the same period last year" means — stays in
+      the period engine (`sameTimeLastYear`), not re-derived in SQL, the same
+      discipline that keeps `venue_date` from existing twice. Both comparison
+      columns are clipped to how far the current period has run: an eighteen-
+      day month is compared against the first eighteen days of the month
+      before, not a whole finished month, which would read as a collapse that
+      is really just the calendar. That clipping took the demo's "vs previous"
+      from a misleading −43% to a fair −13%.
+
+      `financial_summary` is invoker-rights over a `security_invoker` view, so
+      a reader with REVENUE but not PAY sees revenue and a blank labour line;
+      money-readers only, scoped to the active venue. Proved by 10 checks in
+      `supabase/tests/75_*.sql`, two verified by breaking the function —
+      averaging the daily averages instead of weighting by covers (16,667 vs
+      15,000), and dropping the venue scope (another venue's takings leak in).
+      The range assembly and variance are 8 unit tests in
+      `financial-compare.test.ts`.
+
+- [ ] **The demo has revenue but no costs, so every financial report reads
+      100% margin.** Found building the above. 250 takings over 70 dates, but
+      zero clock-ins (no labour cost) and zero usage movements (no cost of
+      goods) — `labour_cost_daily` and `cost_of_goods_daily` are empty, so
+      `unit_profit_daily` shows revenue, no cost, and gross profit equal to
+      revenue. The reporting is correct; the demo does not exercise the cost
+      side. **Next:** a `seed_financials` that posts pay rates, clock-ins
+      against the shifts, and usage from `sales_usage_theoretical`, so cost of
+      goods, labour-against-revenue, profit-by-outlet and the new comparison
+      all show a real P&L.
