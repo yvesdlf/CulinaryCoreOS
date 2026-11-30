@@ -1,4 +1,4 @@
-# Simphony R&A — raw capture (Zumana Beach Club, YL user level)
+# Simphony R&A — raw capture (the venue, user-level access)
 # Captured 2026-11-21 from the live portal. User-level view; admin/EMC features not visible here.
 
 ## Top-level areas

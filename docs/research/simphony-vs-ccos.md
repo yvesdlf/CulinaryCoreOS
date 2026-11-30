@@ -1,6 +1,6 @@
 # Simphony R&A vs CulinaryCoreOS — feature comparison and gaps
 
-Researched 2026-11-21 from Zumana Beach Club's live Oracle MICROS Simphony
+Researched 2026-11-21 from the venue's live Oracle MICROS Simphony
 Reporting & Analytics portal (user-level view) and cross-referenced against
 CCOS as it stands on the reports stack (PRs #23–#28 plus the two fixes).
 
