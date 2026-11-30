@@ -133,7 +133,9 @@ Fixed in 0114.
 
 An **open punch has null hours, never zero**: somebody clocked in, and a zero
 would say they worked a shift of no length. `labour_cost_daily.open_punches`
-carries the count so a short day explains itself.
+carries the count so a short day explains itself. Until 0140 it never did:
+the open punches were filtered out before they were counted, so the column
+was always nought and a day with only a forgotten clock-out had no row at all.
 
 The rate is the one that applied **on the day worked**, not today's — the
 same principle as the exchange rates in §6. `refuse_backdated_pay_change`
