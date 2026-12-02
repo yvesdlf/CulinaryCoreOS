@@ -539,8 +539,8 @@ export function ReportsPage() {
                 <TableHead className="text-right">Sales : wages</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {productivity.map((r) => (
-                  <TableRow key={r.unitCode ?? r.unitName ?? Math.random()}>
+                {productivity.map((r, i) => (
+                  <TableRow key={r.unitCode ?? r.unitName ?? i}>
                     <TableCell className="font-medium">{r.unitName ?? "\u2014"}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(r.netRevenue)}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.covers}</TableCell>
@@ -583,8 +583,8 @@ export function ReportsPage() {
                 <TableHead className="text-right">Share</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {sales.map((r) => (
-                  <TableRow key={r.channelCode ?? r.channelName ?? Math.random()}>
+                {sales.map((r, i) => (
+                  <TableRow key={r.channelCode ?? r.channelName ?? i}>
                     <TableCell className="font-medium">{r.channelName ?? "\u2014"}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(r.gross)}</TableCell>
                     <TableCell className="text-right tabular-nums">
