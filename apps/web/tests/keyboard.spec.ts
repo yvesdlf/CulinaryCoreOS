@@ -314,3 +314,30 @@ test.describe("accounting export", () => {
       .toHaveValue(/.+/);
   });
 });
+
+test.describe("takings file import", () => {
+  test("a file with a bad line is refused line by line, and one missing a column is not sent", async ({ page }) => {
+    await page.goto("/purchasing");
+    await page.getByRole("tab", { name: "Takings" }).click();
+    await page.getByRole("button", { name: "Import a file" }).click();
+    const picker = page.getByLabel("Takings file");
+
+    await picker.setInputFiles({
+      name: "no-gross.csv", mimeType: "text/csv",
+      buffer: Buffer.from("date,outlet,channel\n2024-04-01,X,Y\n"),
+    });
+    await expect(page.getByRole("alert")).toContainText('the file has no "gross" column');
+    await expect(page.getByRole("button", { name: /^Import \d+ line/ })).toHaveCount(0);
+
+    await picker.setInputFiles({
+      name: "bad.csv", mimeType: "text/csv",
+      buffer: Buffer.from(`date,outlet,channel,gross\n2024-04-31,NO-SUCH-OUTLET,NO-SUCH-CHANNEL,1o0\n`),
+    });
+    await page.getByRole("button", { name: "Import 1 line" }).click();
+    const refusal = page.getByRole("alert");
+    await expect(refusal).toContainText("Nothing was imported");
+    await expect(refusal).toContainText('row 1: "2024-04-31" is not a date');
+    await expect(refusal).toContainText('row 1: no outlet with code "NO-SUCH-OUTLET"');
+    await expect(refusal).toContainText('row 1: gross "1o0" is not a number');
+  });
+});

@@ -180,3 +180,13 @@ export function parseNumber(raw: string): number | null {
   const n = Number(normalised);
   return Number.isFinite(n) ? n : null;
 }
+
+/**
+ * SHA-256 of a file's text, as hex. The idempotency key for an import: the
+ * same file offered twice is recognised whatever it was renamed to.
+ */
+export async function contentHash(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}

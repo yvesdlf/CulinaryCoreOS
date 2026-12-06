@@ -160,6 +160,7 @@ export async function saveSalesPeriod(
     endsOn: string;
     source?: string;
     sourceFile?: string | null;
+    contentHash?: string | null;
   },
   lines: { recipeId: string; unitsSold: number; netSales: number | null }[],
 ): Promise<SalesPeriod> {
@@ -174,11 +175,15 @@ export async function saveSalesPeriod(
       ends_on: period.endsOn,
       source: period.source ?? "IMPORT",
       source_file: period.sourceFile ?? null,
+      content_hash: period.contentHash ?? null,
       actor_id: auth.user?.id ?? null,
       actor_email: auth.user?.email ?? null,
     })
     .select("*")
     .single();
+  if (error?.message.includes("sales_periods_file_once")) {
+    throw new Error("This file was already imported. Nothing was changed.");
+  }
   if (error) fail("saveSalesPeriod", error);
 
   if (lines.length > 0) {
