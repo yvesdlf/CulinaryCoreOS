@@ -2093,7 +2093,10 @@ Nine commits on `chore/pr-workflow-and-docs`, since merged to `main`.
       the kind of thing that looks like a product defect to anybody opening
       the page cold.
 
-- [ ] **The dashboard counts a draft as a handover.** Found while checking
+- [x] ~~**The dashboard counts a draft as a handover.**~~ **Fixed in #30**
+      (`290d258`, "The dashboard counted an unpublished draft as a
+      handover"): the Bar tile now reads "handover written, not published",
+      and the dashboard baselines retaken in #34 show it. Found while checking
       what the handover seed would do to the overview tiles, and **not fixed
       here** because it is a dashboard change with its own blast radius.
 
@@ -2113,8 +2116,12 @@ Nine commits on `chore/pr-workflow-and-docs`, since merged to `main`.
       component — "last handover 17 Nov (draft)" — plus a baseline
       regeneration.
 
-- [ ] **The visual suite's dashboard does not show what the dashboard shows,
-      and I cannot say why.** Open question, recorded rather than guessed at.
+- [x] ~~**The visual suite's dashboard does not show what the dashboard shows,
+      and I cannot say why.**~~ **No longer reproduces (2026-12-02).** The
+      baselines retaken in #34 inside the pinned container show "45 unread
+      handovers" and dated last handovers on every tile, exactly as the
+      running app does. The cause was never isolated; the seed order and the
+      #30 handover fix both changed in between, so if it returns, start there. Open question, recorded rather than guessed at.
 
       After `seed_handover.sql`, the running application's dashboard shows
       "45 unread handovers" in the alert line and "last handover 2026-11-17"
@@ -2298,7 +2305,10 @@ waiting for an answer.
       `financial-compare.test.ts`.
 
 - [ ] **The demo has revenue but no costs, so every financial report reads
-      100% margin.** Found building the above. 250 takings over 70 dates, but
+      100% margin.** *Half done (2026-11-22):* `seed_financials.sql` posts pay
+      rates and clock-ins, so labour, payroll, productivity and labour against
+      revenue are real. **Cost of goods is still empty**, on purpose: valuing
+      usage needs a per-stock-unit cost the demo has for 9 of 361 products. Found building the above. 250 takings over 70 dates, but
       zero clock-ins (no labour cost) and zero usage movements (no cost of
       goods) — `labour_cost_daily` and `cost_of_goods_daily` are empty, so
       `unit_profit_daily` shows revenue, no cost, and gross profit equal to
