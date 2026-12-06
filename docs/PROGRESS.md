@@ -2422,3 +2422,6 @@ The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
       figures in one action that cannot reach real ones (0153).
 - [x] Settings → Integrations shows every integration's state, last
       activity and errors, and never a key (0154).
+- [x] Scheduled reports: profit and labour, daily, weekly or monthly, in the
+      venue's hours. Each run renders as its author and is kept as a CSV,
+      announced in the app. External delivery waits on channel keys (0155).
