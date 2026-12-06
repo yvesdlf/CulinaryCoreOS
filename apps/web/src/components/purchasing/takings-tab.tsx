@@ -18,8 +18,8 @@
 //   field produces a number that steers a menu.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useMemo, useState } from "react";
-import { Banknote } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, FileUp } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -33,9 +33,11 @@ import {
 } from "@/components/ui/table";
 import { unitOptions } from "@/engine/units";
 import {
-  fetchRevenueChannels, fetchTakings, recordTakings,
-  type RevenueChannel, type TakingsRow, type BusinessUnit,
+  fetchRevenueChannels, fetchTakings, importTakings, recordTakings,
+  type RevenueChannel, type TakingsRow, type BusinessUnit, type TakingsImportResult,
 } from "@/data/repository";
+import { parseCsv } from "@/lib/csv";
+import { readTakingsFile, type TakingsFile } from "@/lib/takings-file";
 import { venueToday, addDays } from "@/lib/today";
 
 function todayISO(): string {
@@ -56,6 +58,7 @@ export function TakingsTab({
   const [rows, setRows] = useState<TakingsRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   // A fortnight, which is the window somebody closing up actually looks at.
   const from = daysAgoISO(13);
@@ -149,12 +152,26 @@ export function TakingsTab({
               same day replaces it, and what it was stays on the record.
             </p>
           </div>
-          <Button variant="outline" size="sm" disabled={!canWrite}
-            onClick={() => setAdding((o) => !o)}>
-            {adding ? "Cancel" : "Record a day"}
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={!canWrite}
+              onClick={() => { setImporting((o) => !o); setAdding(false); }}>
+              <FileUp aria-hidden="true" className="size-4" />
+              {importing ? "Close import" : "Import a file"}
+            </Button>
+            <Button variant="outline" size="sm" disabled={!canWrite}
+              onClick={() => { setAdding((o) => !o); setImporting(false); }}>
+              {adding ? "Cancel" : "Record a day"}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          {importing && (
+            <ImportTakingsPanel
+              units={units}
+              channels={channels}
+              onApplied={() => void load()}
+            />
+          )}
           {adding && (
             <RecordTakingsForm
               units={units}
@@ -339,6 +356,102 @@ function RecordTakingsForm({
           Record it
         </Button>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A till's export file, read once
+// ---------------------------------------------------------------------------
+// The file is read here only far enough to find its columns. Every row is
+// then judged by import_takings, which writes nothing unless all of them are
+// right, refuses a file it has already applied, and never overwrites a day
+// somebody typed by hand. docs/POS_IMPORT_CONTRACT.md is the format.
+// ---------------------------------------------------------------------------
+
+function ImportTakingsPanel({
+  units, channels, onApplied,
+}: {
+  units: BusinessUnit[];
+  channels: RevenueChannel[];
+  onApplied: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<{ name: string; read: TakingsFile } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<TakingsImportResult | null>(null);
+
+  async function choose(f: File) {
+    setResult(null);
+    setFile({ name: f.name, read: readTakingsFile(parseCsv(await f.text())) });
+    if (input.current) input.current.value = "";
+  }
+
+  async function apply() {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const r = await importTakings(file.name, file.read.rows);
+      setResult(r);
+      if (r.status === "APPLIED") {
+        toast.success(`Imported ${file.name}`, {
+          description: `${r.daysWritten} day${r.daysWritten === 1 ? "" : "s"} written.`,
+        });
+        setFile(null);
+        onApplied();
+      }
+    } catch (err) {
+      toast.error("Could not import it", {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeUnits = units.filter((u) => u.active);
+
+  return (
+    <div className="space-y-3 rounded-lg border p-3 text-sm">
+      <p className="text-muted-foreground">
+        A CSV with the columns <code>date</code>, <code>outlet</code>,{" "}
+        <code>channel</code> and <code>gross</code>, and optionally{" "}
+        <code>covers</code> and <code>commission</code>. One line per sale or
+        per day; a refund is a negative line on the day it was given. Every
+        line is checked before anything is written, and the same file is only
+        ever read once.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Outlet codes: {activeUnits.map((u) => u.code).join(", ") || "none yet"}.
+        {" "}Channel codes: {channels.map((c) => c.code).join(", ") || "none yet"}.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="tk-file" className="sr-only">Takings file</Label>
+        <Input id="tk-file" ref={input} type="file" accept=".csv,text/csv"
+          className="max-w-xs"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void choose(f); }} />
+        {file && file.read.problems.length === 0 && (
+          <Button size="sm" disabled={busy} onClick={() => void apply()}>
+            {busy ? "Importing…" : `Import ${file.read.rows.length} line${file.read.rows.length === 1 ? "" : "s"}`}
+          </Button>
+        )}
+      </div>
+
+      {file && file.read.problems.length > 0 && (
+        <div role="alert" className="rounded-md border border-destructive/40 p-2 text-destructive">
+          {file.name} cannot be read: {file.read.problems.join("; ")}.
+        </div>
+      )}
+
+      {result?.status === "REFUSED" && (
+        <div role="alert" className="space-y-1 rounded-md border border-destructive/40 p-2">
+          <p className="font-medium text-destructive">Nothing was imported. Fix these and offer the file again:</p>
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {(result.refusal ?? "").split("; ").map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

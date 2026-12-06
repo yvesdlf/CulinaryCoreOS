@@ -5,18 +5,41 @@ isn't lost between sessions. Newest entries at the top.
 
 ---
 
+### 2026-12-06 — Accounting: export to a ledger, do not become one (P1.1)
+
+- **Decision:** CCOS stays an operations system and exports to the venue's
+  accounting package. It does not keep a general ledger, receivables, bank
+  reconciliation or a trial balance.
+- **Why:**
+  - The specification asks for integration, not a ledger:
+    - DOC1 §7.2: INT-ACC-001 export purchase data, Should Have;
+      INT-ACC-004 chart-of-accounts mapping, Could Have.
+    - FIN-FUNC-004: "versioned, idempotent exports; track posting status and
+      reconciliation exceptions", Must Have.
+  - PLAN.md and COMPETITIVE_ANALYSIS.md already reached the same view: a
+    ledger is the largest and least differentiated thing we could build.
+- **So, in order:**
+  1. AP ageing. It existed (0098) and is now aged by the venue's day (0144).
+  2. Account mapping, aligned to USALI as PLAN.md gap 41 asks, so exports
+     need no translation.
+  3. An export batch that can never post the same invoice twice and records
+     what was posted.
+  4. One provider adapter (Xero or QuickBooks), chosen by the owner, behind a
+     function boundary.
+- **Out of scope:** moving money, and holding bank credentials. Invoices stop
+  at "approved for payment".
+
 ### 2026-07-26 — Working name: CulinaryCoreOS (CCOS)
 
 - Project started from an SRS document that used "CulinaryCore" as a
   placeholder title. Verified it was not derived from the actual restaurant
   data (no occurrence anywhere in the source Excel workbooks).
-- Investigated the source workbooks and identified the originating business:
-  **Chupacabras** (+ sister venue **Arriba**), a South American prime-meats
-  restaurant in Ubud, Bali, under Sensorial Management Group, Executive Chef
-  Mauro Santarelli.
+- Investigated the source workbooks and identified the originating business
+  (a restaurant group; named in private notes, not in this public
+  repository).
 - Decision: the product is being built as a **general-purpose, sellable
   hospitality operating platform**, not a restaurant-specific tool — so the
-  name should NOT be tied to Chupacabras/Arriba. The workbook data is the
+  name should NOT be tied to the originating venue. The workbook data is the
   origin of the requirements, not the brand.
 - Brainstormed alternatives (Mise, Kitchara, Passform, Batchly, Yieldworks,
   GastroCore, KitchenOS, Recipeworks, HospitalityStack, etc.) — see

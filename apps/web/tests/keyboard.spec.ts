@@ -291,3 +291,53 @@ test.describe("what each person sees first", () => {
     await expect(page.getByRole("tab", { name: "Hygiene" })).toBeVisible();
   });
 });
+
+test.describe("accounting export", () => {
+  test("accounts are added and creditors mapped, and it survives a reload", async ({ page }) => {
+    const code = `E2E${Date.now() % 100000}`;
+    await page.goto("/purchasing");
+    await page.getByRole("tab", { name: "Accounting" }).click();
+    await expect(page.getByText("No approved invoice is waiting.")).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("textbox", { name: "Account code" }).fill(code);
+    await page.getByRole("textbox", { name: "Account name" }).fill("Trade creditors (e2e)");
+    await page.getByRole("button", { name: "Add account" }).click();
+    await expect(page.getByText(`${code} · Trade creditors (e2e)`).first()).toBeVisible();
+
+    const creditors = page.getByRole("combobox", { name: "Account for Creditors (what we owe)" });
+    await creditors.selectOption({ label: `${code} · Trade creditors (e2e)` });
+    await expect(page.getByText("Saved.")).toBeVisible();
+
+    await page.reload();
+    await page.getByRole("tab", { name: "Accounting" }).click();
+    await expect(page.getByRole("combobox", { name: "Account for Creditors (what we owe)" }))
+      .toHaveValue(/.+/);
+  });
+});
+
+test.describe("takings file import", () => {
+  test("a file with a bad line is refused line by line, and one missing a column is not sent", async ({ page }) => {
+    await page.goto("/purchasing");
+    await page.getByRole("tab", { name: "Takings" }).click();
+    await page.getByRole("button", { name: "Import a file" }).click();
+    const picker = page.getByLabel("Takings file");
+
+    await picker.setInputFiles({
+      name: "no-gross.csv", mimeType: "text/csv",
+      buffer: Buffer.from("date,outlet,channel\n2024-04-01,X,Y\n"),
+    });
+    await expect(page.getByRole("alert")).toContainText('the file has no "gross" column');
+    await expect(page.getByRole("button", { name: /^Import \d+ line/ })).toHaveCount(0);
+
+    await picker.setInputFiles({
+      name: "e2e-refused.csv", mimeType: "text/csv",
+      buffer: Buffer.from(`date,outlet,channel,gross\n2024-04-31,NO-SUCH-OUTLET,NO-SUCH-CHANNEL,1o0\n`),
+    });
+    await page.getByRole("button", { name: "Import 1 line" }).click();
+    const refusal = page.getByRole("alert");
+    await expect(refusal).toContainText("Nothing was imported");
+    await expect(refusal).toContainText('row 1: "2024-04-31" is not a date');
+    await expect(refusal).toContainText('row 1: no outlet with code "NO-SUCH-OUTLET"');
+    await expect(refusal).toContainText('row 1: gross "1o0" is not a number');
+  });
+});

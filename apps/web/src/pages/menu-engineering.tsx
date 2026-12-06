@@ -54,7 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { parseCsv } from "@/lib/csv";
+import { contentHash, parseCsv } from "@/lib/csv";
 import { useRecipeStore } from "@/stores/recipe-store";
 import { parseSalesMix, type SalesMixImport } from "@/engine/sales-mix";
 import {
@@ -94,6 +94,7 @@ export function MenuEngineeringPage() {
   const [pending, setPending] = useState<{
     result: SalesMixImport;
     filename: string;
+    contentHash: string;
   } | null>(null);
   const [showSkipped, setShowSkipped] = useState(false);
 
@@ -157,7 +158,11 @@ export function MenuEngineeringPage() {
 
   async function handleFile(file: File) {
     const text = await file.text();
-    setPending({ result: parseSalesMix(parseCsv(text), recipes), filename: file.name });
+    setPending({
+      result: parseSalesMix(parseCsv(text), recipes),
+      filename: file.name,
+      contentHash: await contentHash(text),
+    });
     if (fileInput.current) fileInput.current.value = "";
   }
 
@@ -263,6 +268,7 @@ export function MenuEngineeringPage() {
         <SavePeriodDialog
           result={pending.result}
           filename={pending.filename}
+          contentHash={pending.contentHash}
           showSkipped={showSkipped}
           onToggleSkipped={() => setShowSkipped((s) => !s)}
           onClose={() => setPending(null)}
@@ -419,6 +425,7 @@ function guessPeriod(filename: string): { name: string; start: string; end: stri
 function SavePeriodDialog({
   result,
   filename,
+  contentHash,
   showSkipped,
   onToggleSkipped,
   onClose,
@@ -426,6 +433,7 @@ function SavePeriodDialog({
 }: {
   result: SalesMixImport;
   filename: string;
+  contentHash: string;
   showSkipped: boolean;
   onToggleSkipped: () => void;
   onClose: () => void;
@@ -450,6 +458,7 @@ function SavePeriodDialog({
           endsOn: end,
           source: "IMPORT",
           sourceFile: filename,
+          contentHash,
         },
         result.lines.map((l) => ({
           recipeId: l.recipe.id,

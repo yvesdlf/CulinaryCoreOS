@@ -1582,6 +1582,44 @@ export async function fetchTakings(
  *
  * Nothing here says who typed it. That comes from the caller's JWT by trigger.
  */
+/** One row of a takings file, as read: every value still a string. */
+export interface TakingsFileRow {
+  date: string;
+  outlet: string;
+  channel: string;
+  gross: string;
+  covers?: string;
+  commission?: string;
+}
+
+export interface TakingsImportResult {
+  status: "APPLIED" | "REFUSED";
+  daysWritten: number;
+  refusal: string | null;
+}
+
+/**
+ * Hand a whole file to import_takings (docs/POS_IMPORT_CONTRACT.md). The
+ * database checks every row before writing any; a refusal comes back as a
+ * result, not an error, so it can be shown row by row.
+ */
+export async function importTakings(
+  filename: string,
+  rows: TakingsFileRow[],
+): Promise<TakingsImportResult> {
+  const { data, error } = await requireSupabase().rpc("import_takings", {
+    p_source: "FILE",
+    p_filename: filename,
+    p_rows: rows,
+  });
+  if (error) {
+    if (error.message.includes("already imported")) throw new Error(error.message);
+    fail("importTakings", error);
+  }
+  const r = (data as any[])[0];
+  return { status: r.status, daysWritten: r.days_written, refusal: r.refusal ?? null };
+}
+
 export async function recordTakings(input: {
   businessUnitId: string;
   channelId: string;
@@ -1602,6 +1640,8 @@ export async function recordTakings(input: {
         commission_amount: input.commissionAmount ?? null,
         covers: input.covers ?? null,
         note: input.note ?? null,
+        // Typed by hand: a later file import will not overwrite it.
+        source: "MANUAL",
       },
       { onConflict: "business_unit_id,channel_id,on_date" },
     );

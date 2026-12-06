@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Undo2,
   Truck,
+  BookOpenCheck,
   ClipboardList,
   FileText,
   Plus,
@@ -29,6 +30,7 @@ import {
 import { Banknote } from "lucide-react";
 import { toast } from "sonner";
 import { TakingsTab } from "@/components/purchasing/takings-tab";
+import { AccountingTab } from "@/components/purchasing/accounting-tab";
 import { useCanReadSection, useCanWriteSection } from "@/stores/access-store";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -152,6 +154,7 @@ export function PurchasingPage() {
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([]);
   const canSeeRevenue = useCanReadSection("REVENUE");
   const canSetRevenue = useCanWriteSection("REVENUE");
+  const canWritePurchasing = useCanWriteSection("PURCHASING");
   const [policies, setPolicies] = useState<ApprovalPolicy[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [receipts, setReceipts] = useState<GoodsReceiptRow[]>([]);
@@ -320,6 +323,11 @@ export function PurchasingPage() {
               on the receiving dialog. */}
           <TabsTrigger value="landed" className="justify-start">
             <Truck className="size-4" />Landed cost
+          </TabsTrigger>
+          {/* After the invoices it exports: approved for payment is where
+              this system stops and the accounting package takes over. */}
+          <TabsTrigger value="accounting" className="justify-start">
+            <BookOpenCheck className="size-4" />Accounting
           </TabsTrigger>
 
           <div aria-hidden="true" className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
@@ -559,6 +567,13 @@ export function PurchasingPage() {
 
         <TabsContent value="landed" className="mt-4">
           <LandedCostPanel />
+        </TabsContent>
+
+        <TabsContent value="accounting" className="mt-4">
+          <AccountingTab
+            categories={[...new Set(products.map((p) => p.category).filter(Boolean))].sort()}
+            canWrite={canWritePurchasing}
+          />
         </TabsContent>
 
         <TabsContent value="budgets" className="mt-4">
