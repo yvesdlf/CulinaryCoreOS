@@ -261,7 +261,26 @@ export async function fetchApprovalPolicies(): Promise<ApprovalPolicy[]> {
     documentType: r.document_type,
     minAmount: String(r.min_amount),
     requiredRole: r.required_role as OrgRole,
+    confirmedAt: r.confirmed_at ?? null,
+    confirmedByEmail: r.confirmed_by_email ?? null,
   }));
+}
+
+/** Change one tier's amount. The database stamps it as the venue's own. */
+export async function setApprovalLimit(
+  documentType: ApprovalPolicy["documentType"], fromAmount: string, toAmount: string,
+): Promise<void> {
+  const { error } = await requireSupabase().from("approval_policies")
+    .update({ min_amount: toAmount })
+    .eq("document_type", documentType).eq("min_amount", fromAmount);
+  if (error) throw new Error(error.message);
+}
+
+/** Keep every placeholder tier as it is, as the venue's decision. */
+export async function confirmApprovalPolicies(): Promise<number> {
+  const { data, error } = await requireSupabase().rpc("confirm_approval_policies");
+  if (error) throw new Error(error.message);
+  return data as number;
 }
 
 export interface RequisitionLineRow {
@@ -608,6 +627,41 @@ export async function createPurchaseOrder(input: {
   }
 }
 
+export interface OrderSendEvidence {
+  channel: string;
+  destination: string | null;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  sentAt: string | null;
+}
+
+/** Where an order's message went, from the outbox (0151). */
+export async function fetchOrderSendEvidence(orderId: string): Promise<OrderSendEvidence[]> {
+  const { data, error } = await requireSupabase().rpc("order_send_evidence", { p_order: orderId });
+  if (error) fail("fetchOrderSendEvidence", error);
+  return (data ?? []).map((r: any) => ({
+    channel: r.channel, destination: r.destination ?? null, status: r.status,
+    attempts: r.attempts ?? 0, lastError: r.last_error ?? null, sentAt: r.sent_at ?? null,
+  }));
+}
+
+/** In words, for the person who just sent it. */
+export function describeOrderSend(evidence: OrderSendEvidence[]): string {
+  if (evidence.length === 0) {
+    return "Nothing was sent: no message channel is set up. Send the order to the supplier yourself.";
+  }
+  return evidence.map((e) => {
+    const where = `${e.channel.toLowerCase()}${e.destination ? ` to ${e.destination}` : ""}`;
+    switch (e.status) {
+      case "SENT": return `Sent by ${where}.`;
+      case "PENDING": return `Queued by ${where}; it goes out with the next send.`;
+      case "SKIPPED": return `Not sent by ${e.channel.toLowerCase()}: ${e.lastError ?? "no address"}.`;
+      default: return `${where}: ${e.status.toLowerCase()}${e.lastError ? ` (${e.lastError})` : ""}.`;
+    }
+  }).join(" ");
+}
+
 export async function setPurchaseOrderStatus(
   id: string,
   status: PurchaseStatus,
@@ -615,7 +669,8 @@ export async function setPurchaseOrderStatus(
   const patch: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
   if (status === "ORDERED") patch.ordered_on = venueToday();
   const { error } = await requireSupabase().from("purchase_orders").update(patch).eq("id", id);
-  if (error) fail("setPurchaseOrderStatus", error);
+  // The approval rule's own words say what to do next.
+  if (error) throw new Error(error.message);
 }
 
 /**
@@ -1426,6 +1481,31 @@ export async function fetchDeliveryHealth(): Promise<
   const counts = new Map<string, number>();
   for (const r of data ?? []) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
   return [...counts.entries()].map(([status, count]) => ({ status, count }));
+}
+
+export interface FailedDelivery {
+  id: string; channel: string; destination: string | null; attempts: number;
+  lastError: string | null; failedAt: string; about: string; subject: string | null;
+}
+
+/** Messages the outbox gave up on, newest first, with what they were about and why (0152). */
+export async function fetchFailedDeliveries(): Promise<FailedDelivery[]> {
+  const { data, error } = await requireSupabase()
+    .from("failed_deliveries")
+    .select("id, channel, destination, attempts, last_error, failed_at, about, subject")
+    .order("failed_at", { ascending: false }).limit(50);
+  if (error) fail("fetchFailedDeliveries", error);
+  return (data ?? []).map((r: any) => ({
+    id: r.id, channel: r.channel, destination: r.destination, attempts: r.attempts,
+    lastError: r.last_error, failedAt: r.failed_at, about: r.about, subject: r.subject,
+  }));
+}
+
+/** Put a failed message back in the queue. False if it was no longer failed. */
+export async function retryDelivery(id: string): Promise<boolean> {
+  const { data, error } = await requireSupabase().rpc("retry_delivery", { p_delivery: id });
+  if (error) fail("retryDelivery", error);
+  return Boolean(data);
 }
 
 // ── Document references ─────────────────────────────────────────────────────

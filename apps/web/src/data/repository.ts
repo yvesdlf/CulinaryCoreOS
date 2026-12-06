@@ -28,6 +28,7 @@ export * from "./purchasing";
 export * from "./people";
 export * from "./operations";
 export * from "./administration";
+export * from "./recruitment";
 export * from "./floor";
 export * from "./edit-history";
 export * from "./branding";

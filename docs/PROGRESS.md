@@ -2404,3 +2404,17 @@ The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
       - swaps tell a manager;
       - overtime against the contract is flagged (0148,
         `docs/WORKFORCE_GAPS.md`).
+
+## Programme P5.2, P6, P7.1
+
+- [x] Recruitment: a candidate moves from an approved request to employee
+      only through decisions a person makes. Rejections carry a reason.
+      Personal data is cleared on hire and erased after the retention period
+      (0149).
+- [x] Approval limits say they are placeholders until the venue sets them
+      or confirms them (0150).
+- [x] An order goes to the supplier only once it is approved, and the screen
+      says what was actually sent (0151). This also fixes approvals made from
+      the app, which had been refused for lack of a venue.
+- [x] Failed messages are listed in Settings → Messaging with a Retry button
+      (0152).

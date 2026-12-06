@@ -27,7 +27,7 @@ import {
   ShoppingCart,
   Search, FileSignature, PackageCheck, Receipt, Wallet, ChartNoAxesCombined,
 } from "lucide-react";
-import { Banknote } from "lucide-react";
+import { Banknote, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { TakingsTab } from "@/components/purchasing/takings-tab";
 import { AccountingTab } from "@/components/purchasing/accounting-tab";
@@ -86,6 +86,8 @@ import {
   createPurchaseOrder,
   setRequisitionStatus,
   setPurchaseOrderStatus,
+  fetchOrderSendEvidence,
+  describeOrderSend,
   recordApproval,
   type Requisition,
   type PurchaseOrder,
@@ -521,16 +523,41 @@ export function PurchasingPage() {
                           <PermissionGate>
                             {o.status === "DRAFT" && (
                               <RowAction
-                                icon={Send}
-                                label="Mark ordered"
+                                icon={CheckCircle2}
+                                label="Approve order"
                                 context={o.reference}
                                 onClick={async () => {
-                                  await setPurchaseOrderStatus(o.id, "ORDERED");
-                                  toast.success(`${o.reference} marked as ordered`, {
-                                    description:
-                                      "Sending it to the supplier is not automated yet.",
-                                  });
-                                  await load();
+                                  try {
+                                    await recordApproval("PURCHASE_ORDER", o.id, "APPROVED", null);
+                                    toast.success(`${o.reference} approved`, {
+                                      description: "It can now be sent to the supplier.",
+                                    });
+                                  } catch (err) {
+                                    toast.error("Not approved", {
+                                      description: err instanceof Error ? err.message : String(err),
+                                    });
+                                  }
+                                }}
+                              />
+                            )}
+                            {o.status === "DRAFT" && (
+                              <RowAction
+                                icon={Send}
+                                label="Send to supplier"
+                                context={o.reference}
+                                onClick={async () => {
+                                  try {
+                                    await setPurchaseOrderStatus(o.id, "ORDERED");
+                                    const evidence = await fetchOrderSendEvidence(o.id).catch(() => []);
+                                    toast.success(`${o.reference} ordered`, {
+                                      description: describeOrderSend(evidence),
+                                    });
+                                    await load();
+                                  } catch (err) {
+                                    toast.error("Not sent", {
+                                      description: err instanceof Error ? err.message : String(err),
+                                    });
+                                  }
                                 }}
                               />
                             )}

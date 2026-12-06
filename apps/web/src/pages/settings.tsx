@@ -11,7 +11,7 @@
 // cannot be removed — whichever client is asking.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { UserPlus, ShieldCheck, Mail, X, Check, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { useNow } from "@/lib/today";
@@ -34,7 +34,8 @@ import {
   revokeInvitation, acceptInvitation, setMemberRole, removeMember, fetchMyRole,
   fetchApprovalPolicies, fetchTaxRates, saveTaxRate, setDefaultTaxRate,
   fetchCategoryTaxRates, setCategoryTaxRate, fetchMessageChannels,
-  saveMessageChannel, fetchDeliveryHealth,
+  saveMessageChannel, fetchDeliveryHealth, fetchFailedDeliveries, retryDelivery,
+  type FailedDelivery,
   type OrgPerson, type Invitation, type TaxRate, type CategoryTaxRate,
   type MessageChannel,
 } from "@/data/repository";
@@ -43,8 +44,8 @@ import { Percent, MessageSquare, Sparkles, Receipt } from "lucide-react";
 import { PlanPanel } from "@/components/settings/plan-panel";
 import { AiSettingsCard } from "@/components/ai/ai-settings-card";
 import { VenueClockCard } from "@/components/settings/venue-clock-card";
+import { ApprovalLimitsCard } from "@/components/settings/approval-limits-card";
 import type { OrgRole, ApprovalPolicy } from "@/engine/purchasing";
-import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 const ROLES: { value: OrgRole; label: string; can: string }[] = [
@@ -99,12 +100,6 @@ export function SettingsPage() {
   const canManage = myRole === "OWNER" || myRole === "ADMIN";
   const owners = people.filter((p) => p.role === "OWNER").length;
   const pending = invitations.filter((i) => !i.acceptedAt && !i.revokedAt);
-
-  const reqPolicies = useMemo(
-    () => policies.filter((p) => p.documentType === "REQUISITION")
-                  .sort((a, b) => Number(a.minAmount) - Number(b.minAmount)),
-    [policies],
-  );
 
   return (
     <div>
@@ -363,23 +358,7 @@ export function SettingsPage() {
             ))}
           </div>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Approval thresholds</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {reqPolicies.map((p) => (
-                <p key={p.minAmount} className="text-sm">
-                  From <CurrencyDisplay value={p.minAmount} />: approver must be{" "}
-                  <span className="font-medium">{p.requiredRole.toLowerCase()}</span> or above.
-                </p>
-              ))}
-              <p className="pt-2 text-xs text-muted-foreground">
-                These are starting values, not your finance policy. Changing
-                them is a database change today.
-              </p>
-            </CardContent>
-          </Card>
+          <ApprovalLimitsCard policies={policies} onChanged={load} />
 
           <Card>
             <CardHeader className="pb-2">
@@ -676,7 +655,30 @@ function MessagingTab({ channels, health, canManage, onDone }: {
   canManage: boolean; onDone: () => void | Promise<void>;
 }) {
   const [editing, setEditing] = useState<MessageChannel | null>(null);
+  const [failures, setFailures] = useState<FailedDelivery[]>([]);
+  const [retrying, setRetrying] = useState<string | null>(null);
   const failed = health.find((h) => h.status === "FAILED")?.count ?? 0;
+
+  const loadFailures = useCallback(async () => {
+    try { setFailures(await fetchFailedDeliveries()); }
+    catch { setFailures([]); }
+  }, []);
+  useEffect(() => { void loadFailures(); }, [loadFailures, failed]);
+
+  async function retry(d: FailedDelivery) {
+    setRetrying(d.id);
+    try {
+      const queued = await retryDelivery(d.id);
+      if (queued) toast.success(`Queued again for ${d.destination ?? d.channel}`);
+      else toast.info("Already retried or sent");
+      await loadFailures();
+      await onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRetrying(null);
+    }
+  }
   const pending = health.find((h) => h.status === "PENDING")?.count ?? 0;
 
   return (
@@ -687,6 +689,35 @@ function MessagingTab({ channels, health, canManage, onDone }: {
         <span>{health.find((h) => h.status === "SENT")?.count ?? 0} sent</span>
         <span>{health.find((h) => h.status === "SKIPPED")?.count ?? 0} skipped</span>
       </div>
+
+      {failures.length > 0 && (
+        <section aria-labelledby="failed-messages" className="space-y-2">
+          <h3 id="failed-messages" className="text-sm font-medium">Messages that failed</h3>
+          <ul className="divide-y rounded-lg border">
+            {failures.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-start justify-between gap-3 p-3 text-sm">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="font-medium">{d.subject ?? d.about}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {d.channel} to {d.destination ?? "no address"} · {d.attempts} attempts ·{" "}
+                    {new Date(d.failedAt).toLocaleString()}
+                  </div>
+                  {d.lastError && (
+                    <div className="break-words text-xs text-status-danger">{d.lastError}</div>
+                  )}
+                </div>
+                {canManage && (
+                  <Button size="sm" variant="outline" disabled={retrying === d.id}
+                    aria-label={`Retry ${d.subject ?? d.about} to ${d.destination ?? d.channel}`}
+                    onClick={() => void retry(d)}>
+                    Retry
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="space-y-3">
         {channels.map((c) => (
