@@ -2,19 +2,25 @@
 // A crash shows a way out, not a blank page — P0.4
 // ---------------------------------------------------------------------------
 // Two of these: one around the whole app, and one around each page inside the
-// shell, keyed on the route, so a page that throws leaves the sidebar working
+// shell, reset by the route, so a page that throws leaves the sidebar working
 // and moving to another page clears the error. The fallback says what
 // happened in words, offers a reload and the dashboard, and shows the message
 // (scrubbed — see lib/error-reporting) for whoever is asked to look.
 // ---------------------------------------------------------------------------
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { reportError } from "@/lib/error-reporting";
+import { reportError, scrub } from "@/lib/error-reporting";
 
 interface Props {
   children: ReactNode;
   /** Where this boundary sits, for the report: "app" or "page". */
   where: string;
+  /**
+   * When this changes, a caught error is cleared (the page boundary passes
+   * the route). The children are not remounted, so a page that did not
+   * crash keeps its state across a change of path.
+   */
+  resetKey?: string;
 }
 interface State {
   message: string | null;
@@ -24,7 +30,13 @@ export class ErrorBoundary extends Component<Props, State> {
   state: State = { message: null };
 
   static getDerivedStateFromError(error: unknown): State {
-    return { message: error instanceof Error ? error.message : String(error) };
+    return { message: scrub(error instanceof Error ? error.message : String(error)) };
+  }
+
+  componentDidUpdate(prev: Props): void {
+    if (this.state.message != null && prev.resetKey !== this.props.resetKey) {
+      this.setState({ message: null });
+    }
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {

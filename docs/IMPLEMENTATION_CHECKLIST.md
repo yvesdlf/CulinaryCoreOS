@@ -49,7 +49,7 @@ Exists:
   and request events.
 
 - [x] **P0.1 DEPLOY.md is true.** Rewrite the stale parts:
-  - *Done 2026-12-06:* DEPLOY.md now has §0, a first production deploy in order; says what was run against staging; and §6 Operations is rewritten. The Vercel steps remain for P0.8.
+  - *Done 2026-12-06:* DEPLOY.md now has §0, a first production deploy in order; says what was run against staging and what was not (the database suite has no recorded run after 0123; the smoke script needs a deployment); and §6 Operations is rewritten. The Vercel steps remain for P0.8.
   - "nothing about the Supabase side exists yet" is no longer true;
   - say what staging is and how it was seeded;
   - give the exact production order: project, migrations, auth settings,
@@ -94,8 +94,8 @@ Exists:
   key for production.
   - *Blocked on:* Vercel CLI login, or the owner setting them in the
     dashboard.
-- [x] **P0.9 First-deploy smoke test.** A scripted check run against the
-  - *Done 2026-12-06:* `apps/web/scripts/smoke-deployed.sh` and five checks in `production-smoke.spec.ts`, which CI runs on every pull request. Passed against the local production build. A Vercel preview needs the protection-bypass secret; the script says so and exits 2. The first production run is DEPLOY.md §0 step 8.
+- [ ] **P0.9 First-deploy smoke test.** A scripted check run against the
+  - *Done 2026-12-06:* `apps/web/scripts/smoke-deployed.sh` and five checks in `production-smoke.spec.ts`, which CI runs on every pull request. Passed against the local production build. A Vercel preview needs the protection-bypass secret; the script says so and exits 2. Still open: the first run against a real deployment (DEPLOY.md §0 step 8), which waits on P0.8.
   deployed URL:
   - sign-in page loads under the CSP;
   - SPA deep link works;
@@ -281,4 +281,4 @@ Exists:
 | Date | Items | Files | Checks | Result |
 |---|---|---|---|---|
 | 2026-12-06 | Checklist written from an audit of `main` | this file | — | baseline |
-| 2026-12-06 | P0.1–P0.4, P0.6, P0.7, P0.9; P0.5 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider and P0.8 Vercel variables, both waiting on the owner |
+| 2026-12-06 | P0.1–P0.4, P0.6, P0.7; P0.5 and P0.9 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider, P0.8 Vercel variables, P0.9 first deployed run, all waiting on the owner |

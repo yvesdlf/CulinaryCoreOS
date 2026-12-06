@@ -9,7 +9,11 @@ the built files.
 
 - the migrations were pushed with `supabase db push`, and every push since
   has been checked with `--dry-run` first;
-- the database suite was run against it (§1);
+- the database suite was run against it (§1) at migration 0121, which is how
+  0122 and 0123 were found. This repository has no record of a run since.
+  **Do not simply rerun it**: its teardown deletes `T-%` rows, and staging
+  now holds the seeded catalogue. Take a dump first
+  (`docs/RUNBOOK_BACKUPS.md`), or run it against a staging copy;
 - the first owner signed up, and the probe rows were removed afterwards;
 - a backup was dumped from it and restored elsewhere
   (`docs/RUNBOOK_BACKUPS.md`).
@@ -35,8 +39,10 @@ linked to this repository. It builds every pull request from `vercel.json`
    organisation (§2).
 7. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Production in
    Vercel. Then deploy `main`.
-8. Run `apps/web/scripts/smoke-deployed.sh https://<production-domain>`. All
-   five checks must pass:
+8. Run `apps/web/scripts/smoke-deployed.sh https://<production-domain>`, with
+   that deployment's `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
+   exported. The script refuses to run without them. All five checks must
+   pass:
    - the page loads with no errors under the CSP;
    - the security headers are served;
    - a deep link opens the app;

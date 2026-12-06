@@ -59,8 +59,9 @@ test("a signed-out caller reads nothing from the database", async ({ request }) 
     const res = await request.get(`${url}/rest/v1/${table}?select=*&limit=1`, {
       headers: { apikey: key!, Authorization: `Bearer ${key}` },
     });
-    // Refused outright, or allowed to ask and shown nothing: either way, no row.
+    // Refused outright, or allowed to ask and shown nothing: either way, no
+    // row. A 404 is not accepted — it means the URL is wrong, not locked.
     if (res.status() === 200) expect(await res.json(), table).toEqual([]);
-    else expect([401, 403, 404], table).toContain(res.status());
+    else expect([401, 403], table).toContain(res.status());
   }
 });

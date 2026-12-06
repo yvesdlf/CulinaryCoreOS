@@ -28,9 +28,10 @@ export function AppShell() {
         {/* SidebarInset renders the <main> landmark; this is only the
             scroll container, so it must not be another one. */}
         <div className="flex-1 overflow-auto p-6">
-          {/* Keyed on the route: a page that throws keeps the shell, and
-              going anywhere else starts clean. */}
-          <ErrorBoundary where="page" key={pathname}>
+          {/* Reset by the route: a page that throws keeps the shell, and
+              going anywhere else clears the error without remounting a
+              page that never crashed. */}
+          <ErrorBoundary where="page" resetKey={pathname}>
             <Outlet />
           </ErrorBoundary>
           {/* Every page. The panel knows which one from the route. */}

@@ -4,8 +4,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ErrorBoundary } from "./error-boundary";
 
 describe("ErrorBoundary", () => {
-  it("turns a thrown error into state", () => {
+  it("turns a thrown error into state, scrubbed", () => {
     expect(ErrorBoundary.getDerivedStateFromError(new Error("bad"))).toEqual({ message: "bad" });
+    expect(ErrorBoundary.getDerivedStateFromError(new Error("no row for owner@x.test")))
+      .toEqual({ message: "no row for [email]" });
+  });
+
+  it("clears a caught error when the route changes, and only then", () => {
+    const b = new ErrorBoundary({ children: null, where: "page", resetKey: "/a" });
+    const calls: unknown[] = [];
+    b.setState = ((s: unknown) => { calls.push(s); }) as never;
+    b.state = { message: "boom" };
+    b.componentDidUpdate({ children: null, where: "page", resetKey: "/a" });
+    expect(calls).toEqual([]);
+    (b as unknown as { props: unknown }).props = { children: null, where: "page", resetKey: "/b" };
+    b.componentDidUpdate({ children: null, where: "page", resetKey: "/a" });
+    expect(calls).toEqual([{ message: null }]);
   });
 
   it("renders the children until something throws, then the way out", () => {
