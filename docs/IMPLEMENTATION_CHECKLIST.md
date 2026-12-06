@@ -270,11 +270,23 @@ Exists:
     The rota also flags hours over contract (`engine/scheduling.ts`, unit
     tests). Still open: demand-aware hours, which need the owner's
     covers-per-labour-hour standard.
-- [ ] **P5.2 Recruitment pipeline:** requisition → candidate → interview →
+- [x] **P5.2 Recruitment pipeline:** requisition → candidate → interview →
   offer → onboarding → employee.
   - Candidate data is PII, with retention and erasure.
   - **Screening stays human-reviewed. No automatic hiring or rejection.**
   - *Tests:* stage transitions, permissions, erasure, and tenant isolation.
+  - *Done:* 0149, test 88 (25 checks).
+    - Candidates, interviews and offers sit under an approved hiring request,
+      gated on People.
+    - Every stage change needs a signed-in person. A rejection needs a reason.
+      Hiring happens only through `hire_candidate`, which creates the
+      employee, clears the candidate's personal data and fills the request
+      once its headcount is met.
+    - Rejected or withdrawn candidates are kept for 6 months, then listed in
+      `candidates_to_erase`. `erase_candidate` is owner-only and logged as
+      ERASE_CANDIDATE.
+    - UI: the "Candidates" dialog in Administration, from an approved request.
+    - The 6 months is a placeholder for the owner's retention policy.
 - [ ] **P5.3 Teamtailor.** Only through documented, authorised flows. Real CV
   data is never used in tests.
   - *Blocked on:* partner docs and access.
@@ -289,14 +301,32 @@ Exists:
   vendor portal.
 - The outbox worker (0070).
 
-- [ ] **P6.1 Real thresholds.** The seeded approval limits are placeholders.
+- [x] **P6.1 Real thresholds.** The seeded approval limits are placeholders.
   Make them visibly so in Settings until the owner sets them.
-- [ ] **P6.2 Sending orders.** Marking a PO "ordered" transmits nothing
+  - *Done:* 0150, test 89 (9 checks).
+    - A limit records who set it and when. Seeded values have neither.
+    - Settings warns that the limits are placeholders until a person edits
+      one or presses "Keep these values as ours" (`confirm_approval_policies`).
+    - `approval-limits-card.tsx`.
+    - The real limits are still the owner's to enter.
+- [x] **P6.2 Sending orders.** Marking a PO "ordered" transmits nothing
   today. Route it through the outbox with:
   - an acknowledgement and retries;
   - evidence of what was sent;
   - the live send visibly disabled until a channel is configured.
   - *Tests:* idempotent send, and a refused send without approval.
+  - *Done:* 0151, test 90 (11 checks).
+    - An order reaches ORDERED only when it has its own APPROVED approval, or
+      was raised from an approved requisition and costs no more than it.
+      Otherwise it is refused with what to do next.
+    - Setting ORDERED again sends nothing.
+    - `order_send_evidence` shows, per channel, what was queued, sent or
+      skipped. With no channel configured, "Send to supplier" says nothing was
+      sent and to send the order yourself.
+    - Purchasing: "Approve order" and "Send to supplier" replace "Mark
+      ordered".
+    - Found and fixed: an approval made from the app carried no venue, so the
+      rules refused every one. The tests had always supplied it.
 - [ ] **P6.3 Invoice extraction.** Extracted fields go through a mandatory
   human confirmation step before they become an invoice.
   - *Blocked on:* choosing an extraction service. `ai-proxy` exists as the
@@ -312,10 +342,17 @@ Exists:
 - Reports with CSV, PDF, Word and Excel export.
 - Seed, sample and purge scripts.
 
-- [ ] **P7.1 Dead letters.** FAILED deliveries surface in an admin view with
+- [x] **P7.1 Dead letters.** FAILED deliveries surface in an admin view with
   the last error and a retry.
   - *Tests:* a retry is idempotent, and another venue's failures are
     invisible.
+  - *Done:* 0152, test 91 (11 checks).
+    - `failed_deliveries` lists each failure with its channel, address,
+      attempts, last error and what it was about.
+    - `retry_delivery` puts it back in the queue once, for someone who may
+      change Messaging. The record keeps who retried and the old error.
+    - UI: Settings → Messaging → "Messages that failed", with a Retry button.
+      Browser-checked.
 - [ ] **P7.2 Delivery receipts.** An inbound handler for provider receipts,
   matched on the stored provider id.
   - *Blocked on:* the channel provider (Meta / WhatsApp or email).
@@ -323,12 +360,34 @@ Exists:
   through the outbox.
   - *Blocked on:* the same channel keys as P7.2 for delivery. The schedule
     and render can be built first.
-- [ ] **P7.4 Demo data is marked and resettable.** Rows are flagged
+- [x] **P7.4 Demo data is marked and resettable.** Rows are flagged
   fictional, the UI says so, and there is one reset action. Purging must
   never touch real rows.
-- [ ] **P7.5 Integrations admin view.** One screen showing, for each
+  - *Done:* 0153, test 92 (11 checks).
+    - Invented rows were already marked `source = 'SAMPLE'` by the seeds.
+      Now `organizations.is_demo` marks a venue whose every figure is
+      invented. Only the seed sets it: nobody signed in can switch it.
+    - Every screen of a demo venue says so (`demo-venue-banner.tsx`).
+    - Settings → Venue → "Sample data" counts the invented rows. An owner
+      removes them in one action (`remove_sample_data`).
+    - The removal selects on the SAMPLE mark and the venue only. Rows a
+      person entered or a till file brought in are tested to survive, and so
+      are another venue's samples.
+    - Rebuilding the demo venue from scratch stays
+      `supabase/seed_local_demo.sh`, which refuses any database not on this
+      machine.
+- [x] **P7.5 Integrations admin view.** One screen showing, for each
   integration, its state, last sync, errors and mappings. **Never secrets.**
   "Not configured" is a state, not an error.
+  - *Done:* 0154, test 93 (8 checks).
+    - Settings → Integrations, for owners and admins (`integration_status`).
+    - Shows the message channels, the accounting export file and till file
+      import. Each has a state (Working, Failing, Not configured), its last
+      activity, errors with the last one in words, and what is set up
+      (mappings, and whether a provider key is stored).
+    - The six integrations not built yet show "Waiting on provider".
+    - A stored key placed in a channel's config is tested not to appear.
+    - Browser-checked.
 
 ---
 
@@ -340,3 +399,4 @@ Exists:
 | 2026-12-06 | P0.1–P0.4, P0.6, P0.7; P0.5 and P0.9 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider, P0.8 Vercel variables, P0.9 first deployed run, all waiting on the owner |
 | 2026-12-06 | P1.1–P1.4, P2.1–P2.4 | 0144–0146; tests 83–85; `DECISIONS.md`, `POS_IMPORT_CONTRACT.md`; `accounting.ts`, `accounting-tab.tsx`, `purchasing.tsx`; `takings-file.ts` (+test), `takings-tab.tsx`, `menu-engineering.tsx`, `inventory.ts`, `purchasing.ts`; two browser tests | DB suite all passing; typecheck; lint 0 errors; 726 unit tests; build; both browser tests | P1.5 and P2.5 waiting on the owner's provider and vendor |
 | 2026-12-06 | P3.1, P4.2, P5.1 | `SEVENROOMS.md`, `WORKFORCE_GAPS.md`; 0147, 0148; tests 86, 87; `engine/scheduling.ts` (+test), `rota-tabs.tsx`, `people.ts`, `portal.tsx` | DB suite 1773 passing; lint 0 errors; 728 unit tests; build; keyboard suite 14/14 | P3.2/P3.3 wait on SevenRooms partner access; demand-aware rota waits on the owner's labour standard |
+| 2026-12-06 | P5.2, P6.1, P6.2, P7.1, P7.4, P7.5 | 0149–0154; tests 88–93; `sample-data.ts`, `demo-venue-banner.tsx`, `sample-data-card.tsx`, `integrations-tab.tsx`; test 51 raises its sent order as an import; `recruitment.ts`, `candidates-dialog.tsx`, `administration.tsx`; `approval-limits-card.tsx`, `settings.tsx`; `purchasing.ts`, `purchasing.tsx`; test 84 isolation fix | DB suite all passing; lint 0 errors; 728 unit tests; build; browser suites 63/63 | P5.2 retention period and P6.1 limits are the owner's values |

@@ -11,6 +11,10 @@ begin;
 
 select id as demo from organizations where name = 'Demo Kitchen' \gset
 
+-- Start from no mappings: a browser run against the same database may have
+-- left some behind (rolled back with everything else at the end).
+delete from account_mappings where org_id = :'demo';
+
 insert into suppliers (id, org_id, name) values
   ('b0000000-0000-4000-8000-000000840001', :'demo', 'T84 Supply Co');
 insert into products (id, org_id, category, name, pack_unit) values

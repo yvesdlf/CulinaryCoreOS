@@ -49,6 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { VenueChangesPanel } from "@/components/settings/venue-changes-panel";
 import { VenueLogoCard } from "@/components/settings/venue-logo-card";
+import { CandidatesDialog } from "@/components/administration/candidates-dialog";
 import {
   fetchAppSections, fetchAccessGrid, setSectionAccess,
   fetchVenueParameters, saveVenueParameter, fetchParameterChanges,
@@ -155,6 +156,8 @@ export function AdministrationPage() {
   const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState(false);
   const [deciding, setDeciding] = useState<HiringRequest | null>(null);
+  const [candidatesFor, setCandidatesFor] = useState<HiringRequest | null>(null);
+  const canWritePeople = useCanWriteSection("PEOPLE");
   const [raising, setRaising] = useState(false);
 
   const canAdminister = useCanWriteSection("ADMIN");
@@ -759,6 +762,11 @@ export function AdministrationPage() {
                                 {mine ? "Decide" : "Open"}
                               </Button>
                             )}
+                            {(h.status === "APPROVED" || h.status === "FILLED") && (
+                              <Button size="xs" variant="outline" onClick={() => setCandidatesFor(h)}>
+                                Candidates
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       );
@@ -777,6 +785,15 @@ export function AdministrationPage() {
       </Tabs>
 
       <InviteDialog open={inviting} onOpenChange={setInviting} onDone={load} />
+      {candidatesFor && (
+        <CandidatesDialog
+          request={candidatesFor}
+          canWrite={canWritePeople}
+          isOwner={grid.find((g) => g.email === myEmail)?.role === "OWNER"}
+          onClose={() => setCandidatesFor(null)}
+          onChanged={() => void load()}
+        />
+      )}
       <RaiseHireDialog
         open={raising}
         onOpenChange={setRaising}

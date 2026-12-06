@@ -41,6 +41,9 @@ export interface ApprovalPolicy {
   documentType: "REQUISITION" | "PURCHASE_ORDER";
   minAmount: string;
   requiredRole: OrgRole;
+  /** Null while the tier is the seeded placeholder nobody at the venue chose. */
+  confirmedAt?: string | null;
+  confirmedByEmail?: string | null;
 }
 
 export interface Approver {

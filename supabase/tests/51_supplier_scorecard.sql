@@ -143,11 +143,17 @@ select t.expect_value($$
 
 select '── an order nobody dated is not scored' as "──";
 
+-- An order already sent, as an import would bring it in: a person cannot
+-- raise one straight to ORDERED without an approval (0151).
+reset role;
+select t.act_as_nobody();
 select t.fixture($$
   insert into purchase_orders (org_id, supplier_id, status, ordered_on, notes)
   values ((select id from organizations where name='Demo Kitchen'),
           'b0000000-0000-4000-8000-000000510010', 'ORDERED',
           current_date - 20, 'T-scorecard-undated')$$);
+set local role authenticated;
+select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
 select t.fixture($$
   insert into goods_receipts (org_id, supplier_id, purchase_order_id,
                               received_on, received_by_email, notes)
