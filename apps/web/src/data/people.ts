@@ -788,6 +788,8 @@ export interface MyShift {
 export async function fetchMyShifts(): Promise<MyShift[]> {
   const { data, error } = await requireSupabase()
     .from("shifts").select("id, starts_at, ends_at, break_minutes, notes")
+    // Open shifts are readable too (0148), and are not yours until taken.
+    .not("employee_id", "is", null)
     .gte("starts_at", new Date(Date.now() - 86400000).toISOString())
     .order("starts_at")
     .limit(60);
@@ -796,6 +798,30 @@ export async function fetchMyShifts(): Promise<MyShift[]> {
     id: r.id, startsAt: r.starts_at, endsAt: r.ends_at,
     breakMinutes: r.break_minutes ?? 0, notes: r.notes ?? null,
   }));
+}
+
+/** Published shifts with nobody on them, still to come: anybody may take one. */
+export async function fetchOpenShifts(): Promise<MyShift[]> {
+  const { data, error } = await requireSupabase()
+    .from("shifts").select("id, starts_at, ends_at, break_minutes, notes")
+    .is("employee_id", null).eq("status", "PUBLISHED")
+    .gt("starts_at", new Date().toISOString())
+    .order("starts_at")
+    .limit(30);
+  if (error) fail("fetchOpenShifts", error);
+  return (data ?? []).map((r: any) => ({
+    id: r.id, startsAt: r.starts_at, endsAt: r.ends_at,
+    breakMinutes: r.break_minutes ?? 0, notes: r.notes ?? null,
+  }));
+}
+
+/**
+ * Take an open shift. The database applies the same rules as any assignment
+ * (certified, not on leave) and tells the managers.
+ */
+export async function claimOpenShift(id: string): Promise<void> {
+  const { error } = await requireSupabase().rpc("claim_open_shift", { p_shift: id });
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchMyOpenPunch(): Promise<{ id: string; clockInAt: string } | null> {

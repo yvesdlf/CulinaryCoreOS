@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/select";
 import {
   fetchMyDocuments, markDocumentRead, fetchMyTraining,
-  fetchMyExam, submitExam, fetchMyShifts, fetchMyOpenPunch, clockIn, clockOut,
+  fetchMyExam, submitExam, fetchMyShifts, fetchOpenShifts, claimOpenShift, fetchMyOpenPunch, clockIn, clockOut,
   fetchMyLeave, fetchLeaveTypes, fetchMyCarriedLeave, requestLeave, signedFileUrl,
   fetchCalendar, fetchMyRequests, fetchBoardPosts,
   type CalendarEntry, type StaffRequest, type BoardPost,
@@ -87,6 +87,7 @@ export function StaffPortalPage({ profile }: { profile: MyProfile }) {
   const [documents, setDocuments] = useState<MyDocument[]>([]);
   const [training, setTraining] = useState<MyTraining[]>([]);
   const [shifts, setShifts] = useState<MyShift[]>([]);
+  const [openShifts, setOpenShifts] = useState<MyShift[]>([]);
   const [leave, setLeave] = useState<MyLeave[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [carried, setCarried] = useState<MyCarriedLeave[]>([]);
@@ -111,6 +112,8 @@ export function StaffPortalPage({ profile }: { profile: MyProfile }) {
         // no carry-over, which is not an error and must not blank the page.
         fetchMyCarriedLeave().catch(() => []),
       ]);
+      // Allowed to fail on its own: no open shifts is the usual answer.
+      setOpenShifts(await fetchOpenShifts().catch(() => []));
       setDocuments(d); setTraining(t); setShifts(s);
       setLeave(l); setLeaveTypes(lt); setOpenPunch(p); setCarried(cy);
 
@@ -335,6 +338,35 @@ export function StaffPortalPage({ profile }: { profile: MyProfile }) {
         </TabsContent>
 
         <TabsContent value="rota" className="mt-4 space-y-2">
+          {openShifts.length > 0 && (
+            <section aria-labelledby="open-shifts" className="space-y-2 rounded-lg border border-dashed p-3">
+              <h2 id="open-shifts" className="text-sm font-medium">Open shifts you can take</h2>
+              {openShifts.map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm">
+                    {new Date(s.startsAt).toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" })}
+                    {", "}
+                    <span className="tabular-nums">
+                      {new Date(s.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {" – "}
+                      {new Date(s.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </p>
+                  <Button size="sm" variant="outline" onClick={async () => {
+                    try {
+                      await claimOpenShift(s.id);
+                      toast.success("The shift is yours", { description: "Your manager has been told." });
+                      void load();
+                    } catch (err) {
+                      toast.error("Could not take it", {
+                        description: err instanceof Error ? err.message : String(err),
+                      });
+                    }
+                  }}>Take this shift</Button>
+                </div>
+              ))}
+            </section>
+          )}
           {shifts.length === 0 ? (
             <EmptyState icon={CalendarRange} title="No rota published for you">
               Your shifts appear here once the rota is published. A draft is not a

@@ -47,6 +47,7 @@ export type WarningKind =
   | "SHORT_DAILY_REST"
   | "NO_WEEKLY_REST"
   | "OVER_WEEKLY_HOURS"
+  | "OVER_CONTRACTED_HOURS"
   | "NO_BREAK"
   | "UNASSIGNED";
 
@@ -78,7 +79,14 @@ const counts = (s: Shift) => s.status !== "CANCELLED";
  * Cancelled shifts are ignored throughout; a cancelled shift is not work and
  * counting it would make a manager chase a rest violation that does not exist.
  */
-export function checkSchedule(shifts: Shift[]): ScheduleWarning[] {
+/**
+ * @param contractedHours each person's contracted hours a week, where known.
+ *   Hours above it are overtime: lawful, and a cost somebody should choose.
+ */
+export function checkSchedule(
+  shifts: Shift[],
+  contractedHours: ReadonlyMap<string, number> = new Map(),
+): ScheduleWarning[] {
   const warnings: ScheduleWarning[] = [];
   const live = shifts.filter(counts);
 
@@ -158,6 +166,17 @@ export function checkSchedule(shifts: Shift[]): ScheduleWarning[] {
           shiftIds: weekShifts.map((s) => s.id),
           message: `${hours.toFixed(1)} hours rostered in week ${week}. Average weekly working time is limited to ${MAX_WEEKLY_HOURS} hours.`,
           reference: "2003/88/EC Article 6",
+        });
+      }
+
+      const contracted = contractedHours.get(employeeId);
+      if (contracted && contracted > 0 && hours > contracted) {
+        warnings.push({
+          kind: "OVER_CONTRACTED_HOURS",
+          employeeId,
+          shiftIds: weekShifts.map((s) => s.id),
+          message: `${hours.toFixed(1)} hours rostered in week ${week} against ${contracted} contracted: ${(hours - contracted).toFixed(1)} hours of overtime.`,
+          reference: null,
         });
       }
 

@@ -63,7 +63,11 @@ export function RotaTab({
     () => Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * DAY_MS)),
     [start],
   );
-  const warnings = useMemo(() => checkSchedule(shifts), [shifts]);
+  const warnings = useMemo(() => checkSchedule(
+    shifts,
+    new Map(employees.flatMap((e) =>
+      e.contractedHoursPerWeek ? [[e.id, e.contractedHoursPerWeek] as [string, number]] : [])),
+  ), [shifts, employees]);
   const totals = useMemo(() => weeklyHours(shifts), [shifts]);
   const empById = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
   const roleById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
