@@ -195,3 +195,24 @@ describe("iso weeks", () => {
     expect(isoWeekKey(new Date("2026-08-10T00:00:00Z"))).toBe("2026-W33");
   });
 });
+
+describe("overtime against the contract", () => {
+  const week = (h: number) => Array.from({ length: 5 }, (_, i) => shift({
+    startsAt: `2026-08-0${3 + i}T09:00:00Z`,
+    endsAt: `2026-08-0${3 + i}T${String(9 + h).padStart(2, "0")}:00:00Z`,
+    breakMinutes: 0,
+  }));
+
+  it("flags hours above a person's contracted week, and says how many", () => {
+    const w = checkSchedule(week(8), new Map([["e1", 30]]));
+    const over = w.filter((x) => x.kind === "OVER_CONTRACTED_HOURS");
+    expect(over).toHaveLength(1);
+    expect(over[0].message).toContain("40.0 hours rostered");
+    expect(over[0].message).toContain("10.0 hours of overtime");
+  });
+
+  it("says nothing at or under the contract, or where no contract is known", () => {
+    expect(checkSchedule(week(8), new Map([["e1", 40]])).some((x) => x.kind === "OVER_CONTRACTED_HOURS")).toBe(false);
+    expect(checkSchedule(week(8)).some((x) => x.kind === "OVER_CONTRACTED_HOURS")).toBe(false);
+  });
+});

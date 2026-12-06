@@ -2390,3 +2390,17 @@ The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
 - [x] The dish sales import refuses the same file twice.
 - [ ] Waiting on the owner: which POS, and API access for a live adapter
       (P2.5).
+
+## Programme P3–P5 (first pass)
+
+- [x] SevenRooms: its API is open only to approved partners, and nothing
+      public says what may be read (`docs/SEVENROOMS.md`). No guest schema
+      is guessed at.
+- [x] A room is sellable only after a passing inspection. A direct update
+      can no longer skip one (0147).
+- [x] Rota:
+      - availability is read in the venue's hours;
+      - staff can take open shifts from the portal;
+      - swaps tell a manager;
+      - overtime against the contract is flagged (0148,
+        `docs/WORKFORCE_GAPS.md`).

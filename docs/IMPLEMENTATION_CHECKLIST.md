@@ -202,11 +202,16 @@ Exists:
 Exists: nothing. 0056 states plainly that there is no reservation or guest
 concept.
 
-- [ ] **P3.1 Confirm what the partnership permits.** Read
+- [x] **P3.1 Confirm what the partnership permits.** Read
   api-docs.sevenrooms.com and the integrations page, and write down what is
   allowed. No scraping, and no API inferred from screenshots.
+  - *Done:* `docs/SEVENROOMS.md`. Access is by partner application. Every
+    resource, field, auth flow, webhook, rate limit and data term is behind
+    the partner login, so nothing public defines what may be built.
 - [ ] **P3.2 Schema.** Guests, reservations, covers, visits and POS-linked
   spend.
+  - *Blocked on:* P3.1 found no public data shape. A guest (PII) schema built
+    on a guess would have to be redone, so this waits for the partner docs.
   - Guest data is PII: plan for privacy-action coverage (0080/0088) and
     erasure.
 - [ ] **P3.3 Adapter.**
@@ -226,10 +231,19 @@ Exists:
 - [ ] **P4.1 Name the room-status source of truth.** Occupancy today is
   recorded, not known. Decide which PMS, and whether manual entry stays the
   fallback.
-- [ ] **P4.2 Database enforces the room-release rules.** A failed inspection
+- [x] **P4.2 Database enforces the room-release rules.** A failed inspection
   or an open safety issue blocks release.
   - Audit what is already enforced versus what only the screen enforces.
   - Add tests that fail if the control is removed.
+  - *Done:* Already in the database (0056, test 03):
+    - an open EMERGENCY or HIGH job blocks CLEAN and INSPECTED;
+    - an attendant cannot inspect their own room;
+    - a failed inspection needs findings and sends the room to DIRTY.
+
+    Only the screen held one rule: INSPECTED ("may be sold") could be set
+    by one direct update with no inspection, even after a failed one. 0147
+    makes a passing inspection the only way to INSPECTED. Test 86, 9 checks;
+    3 fail with the trigger dropped.
 - [ ] **P4.3 PMS adapter.**
   - *Blocked on:* P4.1 and vendor access.
 
@@ -245,8 +259,17 @@ Exists:
   onboarding and offboarding.
 - Hiring requests (0036).
 
-- [ ] **P5.1 Scheduling gaps.** List them against DOC1 and close them,
+- [x] **P5.1 Scheduling gaps.** List them against DOC1 and close them,
   each with tests.
+  - *Done:* `docs/WORKFORCE_GAPS.md`. 0148 fixes three gaps (test 87):
+    - availability was compared in UTC, not the venue's hours;
+    - staff can now take a published open shift from the portal, under the
+      usual assignment rules, and managers are told;
+    - swaps now notify, as leave already did.
+
+    The rota also flags hours over contract (`engine/scheduling.ts`, unit
+    tests). Still open: demand-aware hours, which need the owner's
+    covers-per-labour-hour standard.
 - [ ] **P5.2 Recruitment pipeline:** requisition → candidate → interview →
   offer → onboarding → employee.
   - Candidate data is PII, with retention and erasure.
@@ -316,3 +339,4 @@ Exists:
 | 2026-12-06 | Checklist written from an audit of `main` | this file | — | baseline |
 | 2026-12-06 | P0.1–P0.4, P0.6, P0.7; P0.5 and P0.9 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider, P0.8 Vercel variables, P0.9 first deployed run, all waiting on the owner |
 | 2026-12-06 | P1.1–P1.4, P2.1–P2.4 | 0144–0146; tests 83–85; `DECISIONS.md`, `POS_IMPORT_CONTRACT.md`; `accounting.ts`, `accounting-tab.tsx`, `purchasing.tsx`; `takings-file.ts` (+test), `takings-tab.tsx`, `menu-engineering.tsx`, `inventory.ts`, `purchasing.ts`; two browser tests | DB suite all passing; typecheck; lint 0 errors; 726 unit tests; build; both browser tests | P1.5 and P2.5 waiting on the owner's provider and vendor |
+| 2026-12-06 | P3.1, P4.2, P5.1 | `SEVENROOMS.md`, `WORKFORCE_GAPS.md`; 0147, 0148; tests 86, 87; `engine/scheduling.ts` (+test), `rota-tabs.tsx`, `people.ts`, `portal.tsx` | DB suite 1773 passing; lint 0 errors; 728 unit tests; build; keyboard suite 14/14 | P3.2/P3.3 wait on SevenRooms partner access; demand-aware rota waits on the owner's labour standard |
