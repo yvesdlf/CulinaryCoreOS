@@ -1,0 +1,274 @@
+# Implementation checklist — P0 to P7
+
+The working list for the implementation programme: safe first deployment,
+then accounting, POS, reservations, rooms, HR, purchasing and the operations
+around them. **Resume from the first unchecked item.** At the end of each
+session, update this file and `docs/PROGRESS.md`.
+
+An item is ticked only when all of these are true:
+
+- it works through the UI and the supported data path;
+- permissions and business rules are enforced in the database;
+- tests cover success, failure, permissions, tenant isolation, retries and
+  idempotency where they apply, and edge cases;
+- typecheck, lint, unit, database, browser and production-build checks pass,
+  or the gap is written down;
+- this file and the docs match what the code does;
+- provider setup is kept apart from code readiness. There is no "connected"
+  state until a real provider is configured.
+
+Each ticked item records **files changed, checks run and results**.
+
+**Hard limits.**
+
+- Never invent provider behaviour, credentials, test results or deployments.
+  Re-read the vendor docs before writing an adapter.
+- No deploying, no real supplier orders, no candidate personal data sent
+  anywhere, no payments and no production data changes without explicit
+  authorisation.
+- Secrets stay out of source control and logs.
+
+Baseline: audited 2026-12-06 against `main` (migrations up to 0140, with
+0141–0142 in #36). "Exists" lists what the audit found in the code. It is
+evidence for where to start, not a tick.
+
+---
+
+## P0 — Safe first deployment
+
+Exists:
+
+- `vercel.json`: SPA rewrite, CSP, HSTS and the other security headers,
+  immutable assets, and the `apps/web/dist` output.
+- A production build fails without `VITE_SUPABASE_URL` and the anon key
+  (`vite.config.ts`). CI asserts this.
+- Only those two `VITE_*` variables reach the browser. The AI key is a
+  function secret.
+- Staging project `culinarycoreos-staging` is migrated to 0140.
+- Audit trails: field audit (0126), approval, takings, work-order, room-state
+  and request events.
+
+- [ ] **P0.1 DEPLOY.md is true.** Rewrite the stale parts:
+  - "nothing about the Supabase side exists yet" is no longer true;
+  - say what staging is and how it was seeded;
+  - give the exact production order: project, migrations, auth settings,
+    catalogue bootstrap, first owner, Vercel variables, smoke test.
+  - *Done when:* a person who has not seen this repo could follow it, and
+    every command in it has been run against staging.
+- [ ] **P0.2 Readiness sheet.** A table naming every dashboard setting and
+  secret, saying where each is set and who sets it. It holds names only,
+  never values. Covers:
+  - Supabase auth: Confirm email, site URL, redirect URLs, SMTP;
+  - Vercel environment variables, per environment;
+  - function secrets;
+  - the message-channel secrets.
+- [ ] **P0.3 Preview builds cannot pass mock data off as live.** A preview
+  without a database falls back to the mock catalogue. Either refuse it like
+  production does, or show an unmissable "demo data" banner.
+  - *Test:* a unit or browser test that fails if the fallback renders without
+    the banner.
+- [ ] **P0.4 Error boundary.** No React error boundary exists. A crash should
+  show a recoverable screen, not a blank page.
+  - *Test:* a component that throws renders the fallback.
+- [ ] **P0.5 Error reporting.** None is configured. Choose a provider: the
+  vendor docs must be read first, and the choice is the owner's.
+  - Wire it behind an env var that is off by default.
+  - Scrub PII: no recipe costs, staff names or emails in payloads.
+  - *Blocked on:* the provider decision and account.
+- [ ] **P0.6 Backups and restore.** Write the plan tier needed for PITR and a
+  restore runbook. Rehearse the restore once on staging and record the
+  result here.
+- [ ] **P0.7 Migration gate in CI.** CI already rebuilds the schema from empty
+  and runs the database suite. Add a check that `supabase db push --dry-run`
+  against staging lists only the expected migrations. Do this only if a
+  read-only CI credential is approved; otherwise document the manual step.
+- [ ] **P0.8 Vercel production variables.** `VITE_SUPABASE_URL` and the anon
+  key for production.
+  - *Blocked on:* Vercel CLI login, or the owner setting them in the
+    dashboard.
+- [ ] **P0.9 First-deploy smoke test.** A scripted check run against the
+  deployed URL:
+  - sign-in page loads under the CSP;
+  - SPA deep link works;
+  - no mock data;
+  - an anonymous REST call is refused.
+
+## P1 — Accounting and accounts payable
+
+Exists:
+
+- Supplier invoices and lines, with three-way matching (0022,
+  `engine/invoice-matching.ts`).
+- Credit notes (0095), accounting periods and close (0098), budgets, cost
+  centres, exchange rates (0099).
+- Invoices stop at "approved for payment".
+
+- [ ] **P1.1 Decision: ledger or export.** CCOS is an operations system that
+  exports to an accounting system unless the specs demand a general ledger.
+  Record the decision in `docs/DECISIONS.md`.
+- [ ] **P1.2 AP ageing.** A view and report of what is owed, by supplier and
+  by age bucket. It is REVENUE- or PURCHASING-gated and venue-scoped.
+  - *Tests:* the bucket edges, credit notes netted, closed periods, and
+    another venue's invoices invisible.
+- [ ] **P1.3 GL mapping.** Map categories, cost centres and tax codes to
+  account codes, per venue.
+  - *Tests:* an unmapped line blocks export with a named reason.
+- [ ] **P1.4 Export preview and batch.** Choose approved invoices, preview the
+  journal, then export.
+  - A batch is idempotent: the same invoice can never be exported twice.
+  - Every batch is kept in a history.
+  - *Tests:* a double export is refused; a partial failure retries only what
+    failed.
+- [ ] **P1.5 One provider adapter (Xero or QuickBooks)** behind an isolated
+  boundary, in a function rather than the browser.
+  - *Blocked on:* choosing the provider, a sandbox account and the vendor
+    docs.
+- Out of scope until a payment provider and its security design are
+  approved: bank credentials and moving money.
+
+## P2 — POS
+
+Exists:
+
+- Dish-level sales periods and lines with CSV upload matched to till codes
+  (0018, 0092, 0093). Selling a dish draws down stock.
+- Daily takings by outlet and channel (0065), with a `source` column that
+  defaults to MANUAL.
+
+- [ ] **P2.1 Canonical import contract.** One documented shape covering:
+  - sales, tenders, tax, discounts, voids and refunds;
+  - menu items, covers, outlet and business date.
+  - Validate it in the database.
+  - *Tests:* each field's edge cases, and a refund that crosses a day.
+- [ ] **P2.2 Import batches.** A batch table with a source and a
+  content-hash idempotency key. Re-importing the same file changes nothing.
+  - *Tests:* a duplicate file, an overlapping date range, and a partial file.
+- [ ] **P2.3 Constrain `daily_takings.source`** to known values (MANUAL,
+  FILE, POS, SAMPLE).
+- [ ] **P2.4 Wire the contract into the downstream features,** only where the
+  data supports it:
+  - menu engineering;
+  - theoretical usage;
+  - demand planning;
+  - the Simphony-plan reports.
+  - A scheduled file import is never labelled "real-time".
+- [ ] **P2.5 A live adapter** (Simphony or Lightspeed).
+  - *Blocked on:* vendor API access and docs.
+
+## P3 — SevenRooms
+
+Exists: nothing. 0056 states plainly that there is no reservation or guest
+concept.
+
+- [ ] **P3.1 Confirm what the partnership permits.** Read
+  api-docs.sevenrooms.com and the integrations page, and write down what is
+  allowed. No scraping, and no API inferred from screenshots.
+- [ ] **P3.2 Schema.** Guests, reservations, covers, visits and POS-linked
+  spend.
+  - Guest data is PII: plan for privacy-action coverage (0080/0088) and
+    erasure.
+- [ ] **P3.3 Adapter.**
+  - *Blocked on:* P3.1 and partner credentials.
+- It is not a room-status source. That belongs to a PMS (P4).
+
+## P4 — Housekeeping and maintenance
+
+Exists:
+
+- Maintenance: assets, plans, work orders, meters (0055).
+- Housekeeping: rooms, state events, tasks, inspections, lost property
+  (0056).
+- Unchecked-room follow-ups (0132, 0133).
+- Tests 02 and 03.
+
+- [ ] **P4.1 Name the room-status source of truth.** Occupancy today is
+  recorded, not known. Decide which PMS, and whether manual entry stays the
+  fallback.
+- [ ] **P4.2 Database enforces the room-release rules.** A failed inspection
+  or an open safety issue blocks release.
+  - Audit what is already enforced versus what only the screen enforces.
+  - Add tests that fail if the control is removed.
+- [ ] **P4.3 PMS adapter.**
+  - *Blocked on:* P4.1 and vendor access.
+
+## P5 — HR
+
+Exists:
+
+- Rota, shifts, time entries and corrections, availability and swaps,
+  templates (0026, 0043, 0101).
+- A forgotten clock-out counts as a short day (0140).
+- Pay rates and payroll runs that cannot pay twice (0064, 0114, 0137).
+- Leave (0112), cases (0034, 0086, 0133), training, reviews, contracts,
+  onboarding and offboarding.
+- Hiring requests (0036).
+
+- [ ] **P5.1 Scheduling gaps.** List them against DOC1 and close them,
+  each with tests.
+- [ ] **P5.2 Recruitment pipeline:** requisition → candidate → interview →
+  offer → onboarding → employee.
+  - Candidate data is PII, with retention and erasure.
+  - **Screening stays human-reviewed. No automatic hiring or rejection.**
+  - *Tests:* stage transitions, permissions, erasure, and tenant isolation.
+- [ ] **P5.3 Teamtailor.** Only through documented, authorised flows. Real CV
+  data is never used in tests.
+  - *Blocked on:* partner docs and access.
+
+## P6 — Purchasing
+
+Exists:
+
+- Requisitions, approvals and purchase orders, with server-side thresholds
+  read from `approval_policies` and no self-approval (0021, 0054, 0085).
+- Receipts, RFQs, contracts and prices, returns, supplier scorecard and
+  vendor portal.
+- The outbox worker (0070).
+
+- [ ] **P6.1 Real thresholds.** The seeded approval limits are placeholders.
+  Make them visibly so in Settings until the owner sets them.
+- [ ] **P6.2 Sending orders.** Marking a PO "ordered" transmits nothing
+  today. Route it through the outbox with:
+  - an acknowledgement and retries;
+  - evidence of what was sent;
+  - the live send visibly disabled until a channel is configured.
+  - *Tests:* idempotent send, and a refused send without approval.
+- [ ] **P6.3 Invoice extraction.** Extracted fields go through a mandatory
+  human confirmation step before they become an invoice.
+  - *Blocked on:* choosing an extraction service. `ai-proxy` exists as the
+    boundary.
+
+## P7 — Notifications, reporting, demo, integration operations
+
+Exists:
+
+- Outbox with claim-before-send, five attempts then FAILED, backoff, quiet
+  hours and dedup (0031, 0069, 0070).
+- Per-person notification preferences (0105).
+- Reports with CSV, PDF, Word and Excel export.
+- Seed, sample and purge scripts.
+
+- [ ] **P7.1 Dead letters.** FAILED deliveries surface in an admin view with
+  the last error and a retry.
+  - *Tests:* a retry is idempotent, and another venue's failures are
+    invisible.
+- [ ] **P7.2 Delivery receipts.** An inbound handler for provider receipts,
+  matched on the stored provider id.
+  - *Blocked on:* the channel provider (Meta / WhatsApp or email).
+- [ ] **P7.3 Scheduled reports.** A schedule table, a renderer, and delivery
+  through the outbox.
+  - *Blocked on:* the same channel keys as P7.2 for delivery. The schedule
+    and render can be built first.
+- [ ] **P7.4 Demo data is marked and resettable.** Rows are flagged
+  fictional, the UI says so, and there is one reset action. Purging must
+  never touch real rows.
+- [ ] **P7.5 Integrations admin view.** One screen showing, for each
+  integration, its state, last sync, errors and mappings. **Never secrets.**
+  "Not configured" is a state, not an error.
+
+---
+
+## Session log
+
+| Date | Items | Files | Checks | Result |
+|---|---|---|---|---|
+| 2026-12-06 | Checklist written from an audit of `main` | this file | — | baseline |
