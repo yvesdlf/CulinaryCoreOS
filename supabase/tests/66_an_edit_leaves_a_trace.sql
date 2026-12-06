@@ -368,6 +368,12 @@ select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
 update member_access set level = 'READ'
  where org_id = :'demo' and user_id = 'a0000000-0000-0000-0000-000000000003'
    and section_code = 'RECIPES' and business_unit_id is null;
+-- The buying price is a supplier price (0157): without the grant it would
+-- not be written, and there would be no edit to trace.
+insert into member_access (org_id, user_id, section_code, level)
+values (:'demo', 'a0000000-0000-0000-0000-000000000004', 'SUPPLIER_PRICES', 'WRITE')
+on conflict (org_id, user_id, section_code) where business_unit_id is null
+  do update set level = 'WRITE';
 set local role authenticated;
 select t.act_as('a0000000-0000-0000-0000-000000000003', 'nobody@test.local');
 

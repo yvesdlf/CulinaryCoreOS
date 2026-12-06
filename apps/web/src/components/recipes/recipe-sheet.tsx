@@ -11,6 +11,7 @@ import { Link } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
 import type { Recipe } from "@ccos/shared";
 
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { useProductStore } from "@/stores/product-store";
 import { useSubRecipeStore } from "@/stores/sub-recipe-store";
 import { allergenBreakdown } from "@/engine/allergen-breakdown";
@@ -21,6 +22,7 @@ import { formatCurrency, formatPercent, formatNumber } from "@/lib/format";
 import { AllergenGlyph } from "@/components/shared/allergen-glyph";
 
 export function RecipeSheet({ recipe }: { recipe: Recipe }) {
+  const { seeCosts } = useCostAccess();
   const products = useProductStore((s) => s.products);
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);
   const getProduct = useProductStore((s) => s.getById);
@@ -126,7 +128,9 @@ export function RecipeSheet({ recipe }: { recipe: Recipe }) {
             <tr className="border-b text-left">
               <th scope="col" className="py-1 font-medium">Quantity</th>
               <th scope="col" className="py-1 font-medium">Ingredient</th>
-              <th scope="col" className="py-1 text-right font-medium">Cost</th>
+              {seeCosts && (
+                <th scope="col" className="py-1 text-right font-medium">Cost</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -152,9 +156,11 @@ export function RecipeSheet({ recipe }: { recipe: Recipe }) {
                     lineName(l)
                   )}
                 </td>
-                <td className="py-1.5 text-right tabular-nums">
-                  {formatCurrency(l.lineCost)}
-                </td>
+                {seeCosts && (
+                  <td className="py-1.5 text-right tabular-nums">
+                    {formatCurrency(l.lineCost)}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -200,16 +206,24 @@ export function RecipeSheet({ recipe }: { recipe: Recipe }) {
       {/* ── Cost and nutrition ────────────────────────────────────────────── */}
       <section className="mt-6 grid gap-6 sm:grid-cols-2 print:grid-cols-1">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide">Cost</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide">
+            {seeCosts ? "Cost" : "Price"}
+          </h2>
           <dl className="mt-2 space-y-1 text-sm">
             {[
-              ["Ingredients", formatCurrency(recipe.pricing.totalCost)],
-              ["Waste", formatCurrency(recipe.pricing.wasteAmount)],
-              ["Inflation", formatCurrency(recipe.pricing.inflationAmount)],
-              ["Total cost", formatCurrency(recipe.pricing.totalCog)],
+              ...(seeCosts
+                ? [
+                    ["Ingredients", formatCurrency(recipe.pricing.totalCost)],
+                    ["Waste", formatCurrency(recipe.pricing.wasteAmount)],
+                    ["Inflation", formatCurrency(recipe.pricing.inflationAmount)],
+                    ["Total cost", formatCurrency(recipe.pricing.totalCog)],
+                  ]
+                : []),
               ["Menu price (excl. tax)", formatCurrency(recipe.pricing.menuPrice)],
               ["Guest price (incl. tax)", formatCurrency(recipe.pricing.priceInclTax)],
-              ["Food cost", formatPercent(recipe.pricing.foodCostPercent)],
+              ...(seeCosts
+                ? [["Food cost", formatPercent(recipe.pricing.foodCostPercent)]]
+                : []),
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">{k}</dt>

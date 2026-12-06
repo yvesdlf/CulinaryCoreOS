@@ -29,6 +29,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BarcodePanel } from "@/components/products/barcode-panel";
 import { EditHistoryPanel } from "@/components/shared/edit-history-panel";
 import { useCanWriteSection } from "@/stores/access-store";
+import { CostsHidden, useCostAccess } from "@/components/shared/cost-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useProductStore } from "@/stores/product-store";
@@ -102,6 +103,7 @@ function emptyProduct(): Omit<Product, "id" | "createdAt" | "updatedAt"> {
 // ── Component ────────────────────────────────────────────────────────────────
 
 function ProductDetailForm() {
+  const { seeCosts, seeSupplierPrices } = useCostAccess();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const store = useProductStore();
@@ -679,49 +681,65 @@ function ProductDetailForm() {
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField label="Buying Price / Pack">
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={form.cost.buyingPricePerPack}
-                      onChange={(e) =>
-                        setCost("buyingPricePerPack", e.target.value)
-                      }
-                    />
-                  </FormField>
+                  {seeSupplierPrices ? (
+                    <>
+                      <FormField label="Buying Price / Pack">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={form.cost.buyingPricePerPack}
+                          onChange={(e) =>
+                            setCost("buyingPricePerPack", e.target.value)
+                          }
+                        />
+                      </FormField>
 
-                  <FormField label="Buying Price / Unit (auto)">
-                    <Input
-                      value={form.cost.buyingPricePerUnit}
-                      disabled
-                      className="bg-muted tabular-nums"
-                    />
-                  </FormField>
+                      <FormField label="Buying Price / Unit (auto)">
+                        <Input
+                          value={form.cost.buyingPricePerUnit}
+                          disabled
+                          className="bg-muted tabular-nums"
+                        />
+                      </FormField>
+                    </>
+                  ) : (
+                    <FormField label="Buying Price">
+                      <CostsHidden compact section="SUPPLIER_PRICES" />
+                    </FormField>
+                  )}
 
-                  <FormField label="Gross Price / Unit">
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.00001"
-                      value={form.cost.grossPricePerUnit}
-                      onChange={(e) =>
-                        setCost("grossPricePerUnit", e.target.value)
-                      }
-                    />
-                  </FormField>
+                  {seeCosts ? (
+                    <>
+                      <FormField label="Gross Price / Unit">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.00001"
+                          value={form.cost.grossPricePerUnit}
+                          onChange={(e) =>
+                            setCost("grossPricePerUnit", e.target.value)
+                          }
+                        />
+                      </FormField>
 
-                  <FormField label="Nett Price / Unit">
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.00001"
-                      value={form.cost.nettPricePerUnit}
-                      onChange={(e) =>
-                        setCost("nettPricePerUnit", e.target.value)
-                      }
-                    />
-                  </FormField>
+                      <FormField label="Nett Price / Unit">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.00001"
+                          value={form.cost.nettPricePerUnit}
+                          onChange={(e) =>
+                            setCost("nettPricePerUnit", e.target.value)
+                          }
+                        />
+                      </FormField>
+                    </>
+                  ) : (
+                    <FormField label="Unit Cost">
+                      <CostsHidden compact />
+                    </FormField>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -1101,7 +1119,7 @@ function ProductDetailForm() {
           have moved, and nothing can depend on it. */}
       {!isNew && existing && (
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          <PriceImpact product={existing} />
+          {seeCosts ? <PriceImpact product={existing} /> : <CostsHidden />}
           <WhereUsed entityId={existing.id} />
         </div>
       )}

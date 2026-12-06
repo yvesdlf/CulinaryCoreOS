@@ -11,6 +11,7 @@ import {
   DensityToggle,
   useTableDensity,
 } from "@/components/shared/table-density";
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -45,6 +46,7 @@ const STATUS_ITEMS: Record<string, string> = {
 
 export function SubRecipesPage() {
   const navigate = useNavigate();
+  const { seeCosts } = useCostAccess();
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -164,8 +166,12 @@ export function SubRecipesPage() {
                 <TableHead>Category</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Batch Yield</TableHead>
-                <TableHead className="text-right">Total Cost</TableHead>
-                <TableHead className="text-right">Cost/Unit</TableHead>
+                {seeCosts && (
+                  <>
+                    <TableHead className="text-right">Total Cost</TableHead>
+                    <TableHead className="text-right">Cost/Unit</TableHead>
+                  </>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -185,12 +191,16 @@ export function SubRecipesPage() {
                   <TableCell className="text-right tabular-nums">
                     {formatWeight(sub.batchYield.qty, sub.batchYield.unit)}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <CurrencyDisplay value={sub.totalCost} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <CurrencyDisplay value={sub.costPerUnit} decimals={4} />
-                  </TableCell>
+                  {seeCosts && (
+                    <>
+                      <TableCell className="text-right">
+                        <CurrencyDisplay value={sub.totalCost} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <CurrencyDisplay value={sub.costPerUnit} decimals={4} />
+                      </TableCell>
+                    </>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

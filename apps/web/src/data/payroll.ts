@@ -21,6 +21,11 @@ export interface PayrollRun {
   exportedByEmail: string | null;
   supersedesId: string | null;
   reason: string | null;
+  /** Set once someone with Approve payroll has approved it (0158). */
+  approvedAt: string | null;
+  approvedByEmail: string | null;
+  /** The builder approved their own run because nobody else could. */
+  approvedWithoutSecondPerson: boolean;
 }
 
 /**
@@ -80,15 +85,16 @@ export async function fetchPayrollRuns(): Promise<PayrollRun[]> {
     exportedByEmail: r.exported_by_email ?? null,
     supersedesId: r.supersedes_id ?? null,
     reason: r.reason ?? null,
+    approvedAt: r.approved_at ?? null,
+    approvedByEmail: r.approved_by_email ?? null,
+    approvedWithoutSecondPerson: Boolean(r.approved_without_second_person),
   }));
 }
 
 export async function fetchPayrollLines(runId: string): Promise<PayrollLine[]> {
-  const { data, error } = await requireSupabase()
-    .from("payroll_export_lines")
-    .select("*")
-    .eq("run_id", runId)
-    .order("employee_name");
+  // Through the server (0158): it checks Pay per department and records
+  // who read the lines. The table is not readable from the browser.
+  const { data, error } = await requireSupabase().rpc("payroll_lines_for", { p_run: runId });
   if (error) fail("fetchPayrollLines", error);
   return (data ?? []).map((r: any) => ({
     employeeNumber: r.employee_number ?? null,
@@ -117,6 +123,42 @@ export async function buildPayrollRun(
 }
 
 /** Returns how many lines were sent. */
+/**
+ * Approve a draft run. Needs Approve payroll, and someone other than the
+ * person who built it, unless nobody else could approve (0158).
+ */
+export async function approvePayrollRun(runId: string): Promise<void> {
+  const { error } = await requireSupabase().rpc("approve_payroll_run", { p_run: runId });
+  if (error) fail("approvePayrollRun", error);
+}
+
+/** One line of the signed-in employee's own approved payslips. */
+export interface MyPayslip {
+  runId: string;
+  periodFrom: string;
+  periodTo: string;
+  basis: string | null;
+  daysWorked: number;
+  hours: number | null;
+  rate: number | null;
+  gross: number | null;
+}
+
+export async function fetchMyPayslips(): Promise<MyPayslip[]> {
+  const { data, error } = await requireSupabase().rpc("my_payslips");
+  if (error) fail("fetchMyPayslips", error);
+  return ((data ?? []) as any[]).map((r) => ({
+    runId: r.run_id,
+    periodFrom: r.period_from,
+    periodTo: r.period_to,
+    basis: r.basis ?? null,
+    daysWorked: Number(r.days_worked ?? 0),
+    hours: r.hours === null ? null : Number(r.hours),
+    rate: r.rate === null ? null : Number(r.rate),
+    gross: r.gross === null ? null : Number(r.gross),
+  }));
+}
+
 export async function exportPayrollRun(runId: string): Promise<number> {
   const { data, error } = await requireSupabase()
     .rpc("export_payroll_run", { p_run: runId });

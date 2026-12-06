@@ -27,6 +27,7 @@ import { FoodCostIndicator } from "@/components/shared/food-cost-indicator";
 import { cascadeFrom } from "@/engine/cascade";
 import { toDecimal } from "@/engine/cost-engine";
 import { useProductStore } from "@/stores/product-store";
+import { CostsHidden, useCostAccess } from "@/components/shared/cost-gate";
 import { useRecipeStore } from "@/stores/recipe-store";
 import { useSubRecipeStore } from "@/stores/sub-recipe-store";
 import {
@@ -34,7 +35,13 @@ import {
 
 const PRESETS = [-10, -5, 5, 10, 25];
 
+/** Everything here is cost arithmetic, so without COSTS there is nothing to show. */
 export function PriceImpact({ product }: { product: Product }) {
+  const { seeCosts } = useCostAccess();
+  return seeCosts ? <PriceImpactBody product={product} /> : <CostsHidden />;
+}
+
+function PriceImpactBody({ product }: { product: Product }) {
   const products = useProductStore((s) => s.products);
   const recipes = useRecipeStore((s) => s.recipes);
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);

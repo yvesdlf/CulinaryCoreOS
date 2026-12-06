@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { IngredientLinesTable } from "@/components/recipes/ingredient-lines-table";
 import { MethodEditor } from "@/components/recipes/method-editor";
+import { CostGate } from "@/components/shared/cost-gate";
 import { CostSummaryPanel } from "@/components/recipes/cost-summary-panel";
 import { NutritionPanel } from "@/components/recipes/nutrition-panel";
 import { AllergenPanel } from "@/components/recipes/allergen-panel";
@@ -447,13 +448,15 @@ function RecipeDetailForm() {
 
         {/* Right side: cost and nutrition panels */}
         <div className="w-full space-y-4 lg:w-80 lg:sticky lg:top-4 lg:self-start">
-          <CostSummaryPanel
-            lines={lines}
-            menuPrice={menuPrice}
-            wastePercent={wastePercent}
-            inflationPercent={inflationPercent}
-            taxPercent={taxPercent}
-          />
+          <CostGate>
+            <CostSummaryPanel
+              lines={lines}
+              menuPrice={menuPrice}
+              wastePercent={wastePercent}
+              inflationPercent={inflationPercent}
+              taxPercent={taxPercent}
+            />
+          </CostGate>
           <NutritionPanel lines={lines} portions={yieldQty} />
           <AllergenPanel lines={lines} />
           {lines.length > 0 && (

@@ -359,7 +359,7 @@ select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
 select t.expect_value($$
   select count(*)::text from org_entitlements
    where org_id = (select id from organizations where name='Demo Kitchen')$$,
-  'the grid offers every section', '19');
+  'the grid offers every section', '22');
 
 select t.expect_value($$
   select level::text from org_entitlements

@@ -129,7 +129,8 @@ select t.expect_value(
   'a payroll run builds over the short days', 'true');
 
 select t.expect_value($$
-  select open_punches::text || ' / ' || hours::text from payroll_lines
+  select open_punches::text || ' / ' || hours::text
+    from public.payroll_lines_for((select id from payroll_runs order by built_at desc limit 1))
    where employee_id = 'b0000000-0000-4000-8000-000000790010'$$,
   'and its line carries both open punches, so the panel lists it as short',
   '2 / 8.000');

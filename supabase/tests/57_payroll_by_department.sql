@@ -73,11 +73,11 @@ select t.expect_value(
   'the venue-wide holder builds the run', 'true');
 
 select t.expect_value($$
-  select count(*)::text from payroll_lines$$,
+  select count(*)::text from public.payroll_lines_for((select id from payroll_runs limit 1))$$,
   'with a line for each of the three', '3');
 
 select t.expect_value($$
-  select business_unit_code from payroll_lines
+  select business_unit_code from public.payroll_lines_for((select id from payroll_runs limit 1))
    where employee_number = 'T-DK1'$$,
   'and the unit on the line', 'T-KITCH');
 
@@ -90,7 +90,7 @@ select t.expect_value($$
   'they can see that the run exists at all', '1');
 
 select t.expect_value($$
-  select employee_name from payroll_lines$$,
+  select employee_name from public.payroll_lines_for((select id from payroll_runs limit 1))$$,
   'and exactly one line: their own department''s', 'Ketut Cook');
 
 /*
@@ -98,7 +98,7 @@ select t.expect_value($$
  * wage on it, and the executive chef must not be able to read it.
  */
 select t.expect_value($$
-  select count(*)::text from payroll_lines
+  select count(*)::text from public.payroll_lines_for((select id from payroll_runs limit 1))
    where employee_number = 'T-DF1'$$,
   'front of house is not theirs to read', '0');
 
@@ -108,12 +108,12 @@ select t.expect_value($$
  * employee would be visible to every head of department in the venue.
  */
 select t.expect_value($$
-  select count(*)::text from payroll_lines
+  select count(*)::text from public.payroll_lines_for((select id from payroll_runs limit 1))
    where employee_number = 'T-DX1'$$,
   'and neither is the employee in no department', '0');
 
 select t.expect_value($$
-  select gross::text from payroll_lines$$,
+  select gross::text from public.payroll_lines_for((select id from payroll_runs limit 1))$$,
   'the wage they can see is a real one, not an empty row', '320000.00000');
 
 select '── and knows that is what they are seeing' as "──";
@@ -134,7 +134,7 @@ select t.expect_value($$
   'and that the venue-wide holder is seeing all of it', 'true');
 
 select t.expect_value($$
-  select count(*)::text from payroll_lines$$,
+  select count(*)::text from public.payroll_lines_for((select id from payroll_runs limit 1))$$,
   'who still sees every line', '3');
 
 select '── and the rates behind those wages' as "──";
@@ -148,18 +148,21 @@ select '── and the rates behind those wages' as "──";
  */
 select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
 select t.expect_value($$
-  select count(*)::text from pay_rates$$,
+  select count(*)::text from public.pay_rates_list(
+    (select id from organizations where name='Demo Kitchen'))$$,
   'the head of department sees their own department''s rates', '1');
 
 select t.expect_value($$
-  select count(*)::text from pay_rates r
+  select count(*)::text from public.pay_rates_list(
+    (select id from organizations where name='Demo Kitchen')) r
     join employees e on e.id = r.employee_id
    where e.employee_number = 'T-DF1'$$,
   'and not front of house''s', '0');
 
 select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
 select t.expect_value($$
-  select count(*)::text from pay_rates r
+  select count(*)::text from public.pay_rates_list(
+    (select id from organizations where name='Demo Kitchen')) r
     join employees e on e.id = r.employee_id
    where e.employee_number in ('T-DK1', 'T-DF1', 'T-DX1')$$,
   'while the venue-wide holder sees all three', '3');
@@ -199,9 +202,11 @@ select t.expect_value($$
 select '── Pay nowhere is still nothing' as "──";
 
 select t.act_as('a0000000-0000-0000-0000-000000000004', 'staff@test.local');
-select t.expect_value($$
-  select count(*)::text from payroll_lines$$,
-  'somebody with no Pay access reads no wages', '0');
+select t.expect_refused($$
+  select count(*) from public.payroll_lines_for((select id from payroll_runs limit 1))$$,
+  'somebody with no Pay access reads no wages', 'no such payroll run');
+select t.expect_refused($$select count(*) from payroll_lines$$,
+  'and a direct read of the lines table is refused outright', 'permission denied');
 select t.expect_value($$
   select count(*)::text from payroll_runs$$,
   'nor even that a run happened', '0');

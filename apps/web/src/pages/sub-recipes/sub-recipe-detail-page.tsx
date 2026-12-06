@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { IngredientLinesTable } from "@/components/recipes/ingredient-lines-table";
 import { MethodEditor } from "@/components/recipes/method-editor";
+import { CostGate } from "@/components/shared/cost-gate";
 import { BatchCostPanel } from "@/components/sub-recipes/batch-cost-panel";
 import { WhereUsed } from "@/components/shared/where-used";
 import { NutritionPanel } from "@/components/recipes/nutrition-panel";
@@ -376,13 +377,15 @@ function SubRecipeDetailForm() {
 
         {/* Right side: batch cost and nutrition panels */}
         <div className="w-full space-y-4 lg:w-80 lg:sticky lg:top-4 lg:self-start">
-          <BatchCostPanel
-            lines={lines}
-            batchYieldQty={batchYieldQty}
-            batchYieldUnit={batchYieldUnit}
-            wastePercent={wastePercent}
-            inflationPercent={inflationPercent}
-          />
+          <CostGate>
+            <BatchCostPanel
+              lines={lines}
+              batchYieldQty={batchYieldQty}
+              batchYieldUnit={batchYieldUnit}
+              wastePercent={wastePercent}
+              inflationPercent={inflationPercent}
+            />
+          </CostGate>
           <NutritionPanel
             lines={lines}
             portions={1}

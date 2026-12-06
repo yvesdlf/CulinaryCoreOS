@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Search, Download } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { PermissionGate } from "@/components/shared/permission-gate";
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -58,6 +59,7 @@ const STATUS_ITEMS: Record<string, string> = {
 
 export function RecipesPage() {
   const navigate = useNavigate();
+  const { seeCosts } = useCostAccess();
   const recipes = useRecipeStore((s) => s.recipes);
   const products = useProductStore((s) => s.products);
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);
@@ -114,31 +116,37 @@ export function RecipesPage() {
    * came here to avoid.
    */
   function exportCsv() {
+    // Indexes of the cost columns, dropped when the person may not see costs.
+    const costCols = new Set([3, 4, 5, 6, 9, 10]);
+    const keep = <T,>(row: T[]) =>
+      seeCosts ? row : row.filter((_, i) => !costCols.has(i));
     downloadCsv(
       datedFilename("ccos-costings"),
       toCsv(
-        [
+        keep([
           "Dish", "Category", "Status", "Ingredient cost", "Waste", "Inflation",
           "Total cost", "Menu price (excl. tax)", "Guest price (incl. tax)",
           "Food cost %", "Gross profit", "Allergens", "Allergens to verify",
-        ],
-        filtered.map((r) => [
-          r.name,
-          r.category,
-          r.status,
-          r.pricing.totalCost,
-          r.pricing.wasteAmount,
-          r.pricing.inflationAmount,
-          r.pricing.totalCog,
-          r.pricing.menuPrice,
-          r.pricing.priceInclTax,
-          r.pricing.foodCostPercent,
-          r.pricing.grossProfit,
-          // Full names, not codes: a spreadsheet has no tooltip to hold the
-          // legal wording, and Appendix G does not let a code stand alone.
-          allergenNames(r.allergens).join("; "),
-          reviewCounts.get(r.id) ?? 0,
         ]),
+        filtered.map((r) =>
+          keep<string | number>([
+            r.name,
+            r.category,
+            r.status,
+            r.pricing.totalCost,
+            r.pricing.wasteAmount,
+            r.pricing.inflationAmount,
+            r.pricing.totalCog,
+            r.pricing.menuPrice,
+            r.pricing.priceInclTax,
+            r.pricing.foodCostPercent,
+            r.pricing.grossProfit,
+            // Full names, not codes: a spreadsheet has no tooltip to hold the
+            // legal wording, and Appendix G does not let a code stand alone.
+            allergenNames(r.allergens).join("; "),
+            reviewCounts.get(r.id) ?? 0,
+          ]),
+        ),
       ),
     );
   }
@@ -249,7 +257,7 @@ export function RecipesPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Allergens</TableHead>
                 <TableHead className="text-right">Selling Price</TableHead>
-                <TableHead className="text-right">Food Cost %</TableHead>
+                {seeCosts && <TableHead className="text-right">Food Cost %</TableHead>}
                 <TableHead className="text-right">Ingredients</TableHead>
                 <TableHead className="text-right">Portions</TableHead>
               </TableRow>
@@ -285,9 +293,11 @@ export function RecipesPage() {
                       currency={recipe.pricing.currency}
                     />
                   </TableCell>
-                  <TableCell className="text-right">
-                    <FoodCostIndicator value={recipe.pricing.foodCostPercent} />
-                  </TableCell>
+                  {seeCosts && (
+                    <TableCell className="text-right">
+                      <FoodCostIndicator value={recipe.pricing.foodCostPercent} />
+                    </TableCell>
+                  )}
                   <TableCell className="text-right text-muted-foreground">
                     {recipe.ingredientLines.length}
                   </TableCell>

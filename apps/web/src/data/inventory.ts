@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import { requireSupabase } from "@/lib/supabase";
+import { STOCK_MOVEMENT_COLUMNS, withMovementCosts } from "./cost-gates";
 import { fail, fetchAllPages } from "./_shared";
 import type { StockLot } from "@/engine/traceability";
 
@@ -37,13 +38,15 @@ export async function fetchStockLevels(): Promise<
 export async function fetchMovements(productId?: string): Promise<StockMovement[]> {
   let q = requireSupabase()
     .from("stock_movements")
-    .select("*")
+    .select(STOCK_MOVEMENT_COLUMNS)
     .order("occurred_at", { ascending: false })
     .limit(500);
   if (productId) q = q.eq("product_id", productId);
   const { data, error } = await q;
   if (error) fail("fetchMovements", error);
-  return (data ?? []).map((r: any) => ({
+  // The unit cost comes through its gate (0157): null for those without COSTS.
+  const rows = await withMovementCosts((data ?? []) as any[]);
+  return rows.map((r: any) => ({
     id: r.id,
     productId: r.product_id,
     kind: r.kind,

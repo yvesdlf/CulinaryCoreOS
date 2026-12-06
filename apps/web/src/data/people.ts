@@ -67,24 +67,21 @@ export async function fetchInvitations(): Promise<Invitation[]> {
  */
 export async function inviteToOrg(email: string, role: OrgRole): Promise<void> {
   const db = requireSupabase();
-  const { data: auth } = await db.auth.getUser();
   const { data: orgId, error: orgError } = await db.rpc("auth_default_org_id");
   if (orgError) fail("inviteToOrg(org)", orgError);
-  const { error } = await db.from("organization_invitations").insert({
-    organization_id: orgId,
-    email: email.trim().toLowerCase(),
-    role,
-    invited_by: auth.user?.id ?? null,
-    invited_by_email: auth.user?.email ?? null,
+  // Through the server (0159): the browser does not write membership.
+  const { error } = await db.rpc("invite_member", {
+    p_org: orgId,
+    p_email: email.trim().toLowerCase(),
+    p_role: role,
   });
   if (error) fail("inviteToOrg", error);
 }
 
 export async function revokeInvitation(id: string): Promise<void> {
-  const { error } = await requireSupabase()
-    .from("organization_invitations")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("id", id);
+  const { error } = await requireSupabase().rpc("revoke_invitation", {
+    p_invitation: id,
+  });
   if (error) fail("revokeInvitation", error);
 }
 
@@ -119,16 +116,18 @@ export async function acceptInvitation(id: string): Promise<void> {
   if (error) fail("acceptInvitation", error);
 }
 
-/** Change somebody's role. Guarded by trigger — see migration 0024. */
+/**
+ * Change somebody's role, through the server (0159). The rules are still the
+ * trigger's (0024); the server also resets their access to the new role's
+ * defaults.
+ */
 export async function setMemberRole(userId: string, role: OrgRole): Promise<void> {
   const db = requireSupabase();
   const { data: orgId, error: orgError } = await db.rpc("auth_default_org_id");
   if (orgError) fail("setMemberRole(org)", orgError);
-  const { error } = await db
-    .from("organization_members")
-    .update({ role })
-    .eq("user_id", userId)
-    .eq("organization_id", orgId);
+  const { error } = await db.rpc("set_member_role", {
+    p_org: orgId, p_user: userId, p_role: role,
+  });
   if (error) fail("setMemberRole", error);
 }
 
@@ -136,11 +135,7 @@ export async function removeMember(userId: string): Promise<void> {
   const db = requireSupabase();
   const { data: orgId, error: orgError } = await db.rpc("auth_default_org_id");
   if (orgError) fail("removeMember(org)", orgError);
-  const { error } = await db
-    .from("organization_members")
-    .delete()
-    .eq("user_id", userId)
-    .eq("organization_id", orgId);
+  const { error } = await db.rpc("remove_member", { p_org: orgId, p_user: userId });
   if (error) fail("removeMember", error);
 }
 
@@ -1188,11 +1183,19 @@ function payRateFromRow(r: any): PayRate {
   };
 }
 
+/**
+ * Rates are read through `pay_rates_list` (0158), which checks Pay for each
+ * employee's department and records the read: the table itself is not
+ * readable from the browser.
+ */
 export async function fetchPayRates(): Promise<PayRate[]> {
-  const { data, error } = await requireSupabase()
-    .from("pay_rates").select("*").order("effective_from", { ascending: false });
+  const db = requireSupabase();
+  const { data: orgId, error: orgError } = await db.rpc("auth_default_org_id");
+  if (orgError) fail("fetchPayRates(org)", orgError);
+  if (!orgId) return [];
+  const { data, error } = await db.rpc("pay_rates_list", { p_org: orgId });
   if (error) fail("fetchPayRates", error);
-  return (data ?? []).map(payRateFromRow);
+  return ((data ?? []) as any[]).map(payRateFromRow);
 }
 
 /**
@@ -1215,7 +1218,7 @@ export async function setPayRate(input: {
   effectiveFrom: string;
   note?: string | null;
 }): Promise<PayRate> {
-  const { data, error } = await requireSupabase()
+  const { error } = await requireSupabase()
     .from("pay_rates")
     .insert({
       employee_id: input.employeeId,
@@ -1223,11 +1226,14 @@ export async function setPayRate(input: {
       amount: input.amount,
       effective_from: input.effectiveFrom,
       note: input.note ?? null,
-    })
-    .select("*")
-    .single();
+    });
   if (error) fail("setPayRate", error);
-  return payRateFromRow(data);
+  // Nothing comes back from the insert: the table is not readable (0158).
+  const saved = (await fetchPayRates()).find(
+    (r) => r.employeeId === input.employeeId && r.effectiveFrom === input.effectiveFrom,
+  );
+  if (!saved) throw new Error("The rate was saved, but you cannot read it back.");
+  return saved;
 }
 
 export interface LabourCostRow {

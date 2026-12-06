@@ -13,6 +13,7 @@
 // reading of a file nobody else has is not something a kitchen can act on.
 // ---------------------------------------------------------------------------
 
+import { CostsHidden, useCostAccess } from "@/components/shared/cost-gate";
 import { venueToday } from "@/lib/today";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -81,7 +82,24 @@ const QUADRANT: Record<MenuClass, { icon: typeof Star; tone: StatusTone }> = {
 
 const ORDER: MenuClass[] = ["star", "plowhorse", "puzzle", "dog"];
 
+/** The whole analysis is cost arithmetic: without COSTS there is nothing to analyse. */
 export function MenuEngineeringPage() {
+  const { seeCosts } = useCostAccess();
+  if (!seeCosts) {
+    return (
+      <div>
+        <PageHeader
+          title="Menu Engineering"
+          description="Which dishes sell, which pay, and which do neither."
+        />
+        <CostsHidden title="Menu engineering needs cost access" />
+      </div>
+    );
+  }
+  return <MenuEngineeringBody />;
+}
+
+function MenuEngineeringBody() {
   const recipes = useRecipeStore((s) => s.recipes);
   const fileInput = useRef<HTMLInputElement>(null);
 

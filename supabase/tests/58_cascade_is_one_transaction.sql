@@ -60,12 +60,12 @@ select t.expect_ok($$
   'a price rise and the dough it re-costs, in one call');
 
 select t.expect_value($$
-  select gross_price_per_unit::text from products
+  select gross_price_per_unit::text from product_costs
    where id = 'b0000000-0000-4000-8000-000000580001'$$,
   'the ingredient carries the new price', '12000.00000');
 
 select t.expect_value($$
-  select total_cost::text from sub_recipes
+  select total_cost::text from sub_recipe_costs
    where id = 'b0000000-0000-4000-8000-000000580010'$$,
   'and the dough carries the cost derived from it', '60000.00000');
 
@@ -90,7 +90,7 @@ select t.expect_fail($$
   'a cascade naming a row that is not writable is refused');
 
 select t.expect_value($$
-  select gross_price_per_unit::text from products
+  select gross_price_per_unit::text from product_costs
    where id = 'b0000000-0000-4000-8000-000000580001'$$,
   'and the ingredient price did not move with it', '12000.00000');
 
@@ -107,7 +107,7 @@ select t.expect_refused($$
   'changed by somebody else');
 
 select t.expect_value($$
-  select total_cost::text from sub_recipes
+  select total_cost::text from sub_recipe_costs
    where id = 'b0000000-0000-4000-8000-000000580010'$$,
   'and the figure is untouched', '60000.00000');
 
@@ -179,7 +179,7 @@ select t.expect_ok($$
       'row', jsonb_build_object('not_a_column', 1, 'gross_price_per_unit', 13000)))$$,
   'an unknown key is ignored, as it was before');
 select t.expect_value($$
-  select gross_price_per_unit::text from products
+  select gross_price_per_unit::text from product_costs
    where id = 'b0000000-0000-4000-8000-000000580001'$$,
   'and the keys that are columns still land', '13000.00000');
 

@@ -11,6 +11,10 @@
 
 import { requireSupabase } from "@/lib/supabase";
 import { fail, fetchAllPages, ConflictError } from "./_shared";
+import {
+  PRODUCT_COLUMNS, RECIPE_COLUMNS, RECIPE_LINE_COLUMNS, SUB_RECIPE_COLUMNS,
+  SUB_RECIPE_LINE_COLUMNS, withProductCosts, withRecipeCosts, withSubRecipeCosts,
+} from "./cost-gates";
 import { lineToRow, productFromRow, productToRow, recipeFromRow, recipeToRow, subRecipeFromRow, subRecipeToRow } from "./mappers";
 import type { Collection, Product, Recipe, SubRecipe } from "@ccos/shared";
 
@@ -19,10 +23,10 @@ import type { Collection, Product, Recipe, SubRecipe } from "@ccos/shared";
 export async function fetchProducts(): Promise<Product[]> {
   const rows = await fetchAllPages<any>(
     (from, to) =>
-      requireSupabase().from("products").select("*").order("name").range(from, to),
+      requireSupabase().from("products").select(PRODUCT_COLUMNS).order("name").range(from, to),
     "fetchProducts",
   );
-  return rows.map(productFromRow);
+  return (await withProductCosts(rows)).map(productFromRow);
 }
 
 export async function insertProduct(
@@ -31,10 +35,11 @@ export async function insertProduct(
   const { data, error } = await requireSupabase()
     .from("products")
     .insert(productToRow(product))
-    .select("*")
+    .select(PRODUCT_COLUMNS)
     .single();
   if (error) fail("insertProduct", error);
-  return productFromRow(data);
+  const [row] = await withProductCosts([data as any], (data as any).id);
+  return productFromRow(row);
 }
 
 export async function updateProduct(
@@ -50,14 +55,17 @@ export async function updateProduct(
   if (expectedVersion !== undefined) {
     query = query.eq("version", expectedVersion);
   }
-  const { data, error } = await query.select("*");
+  const { data, error } = await query.select(PRODUCT_COLUMNS);
   if (error) fail("updateProduct", error);
   // Zero rows with a version predicate means the row moved on. RLS would have
   // raised rather than returned nothing.
   if (expectedVersion !== undefined && (data ?? []).length === 0) {
     throw new ConflictError("product");
   }
-  return productFromRow((data ?? [])[0]);
+  const updated = (data ?? [])[0] as any;
+  if (!updated) return productFromRow(updated);
+  const [row] = await withProductCosts([updated], updated.id);
+  return productFromRow(row);
 }
 
 export async function deleteProduct(id: string): Promise<void> {
@@ -74,7 +82,7 @@ export async function deleteProduct(id: string): Promise<void> {
 // owning recipe and `child_sub_recipe_id` for a nested one. PostgREST refuses
 // an ambiguous embed ("more than one relationship was found"), so name the
 // column to disambiguate: we want the lines this sub-recipe owns.
-const SUB_RECIPE_SELECT = "*, sub_recipe_lines!sub_recipe_id(*)";
+const SUB_RECIPE_SELECT = `${SUB_RECIPE_COLUMNS}, sub_recipe_lines!sub_recipe_id(${SUB_RECIPE_LINE_COLUMNS})`;
 
 export async function fetchSubRecipes(): Promise<SubRecipe[]> {
   const rows = await fetchAllPages<any>(
@@ -86,7 +94,7 @@ export async function fetchSubRecipes(): Promise<SubRecipe[]> {
         .range(from, to),
     "fetchSubRecipes",
   );
-  return rows.map(subRecipeFromRow);
+  return (await withSubRecipeCosts(rows)).map(subRecipeFromRow);
 }
 
 async function replaceSubRecipeLines(
@@ -119,7 +127,7 @@ export async function insertSubRecipe(
   const { data, error } = await requireSupabase()
     .from("sub_recipes")
     .insert(subRecipeToRow(sub))
-    .select("*")
+    .select("id")
     .single();
   if (error) fail("insertSubRecipe", error);
   await replaceSubRecipeLines(data.id, sub);
@@ -133,7 +141,8 @@ export async function fetchSubRecipe(id: string): Promise<SubRecipe> {
     .eq("id", id)
     .single();
   if (error) fail("fetchSubRecipe", error);
-  return subRecipeFromRow(data);
+  const [row] = await withSubRecipeCosts([data as any], id);
+  return subRecipeFromRow(row);
 }
 
 export async function updateSubRecipe(
@@ -180,7 +189,7 @@ export async function deleteSubRecipe(id: string): Promise<void> {
 
 // Only one of recipe_lines' foreign keys points at `recipes`, so this is not
 // ambiguous today — named explicitly to stay correct if another is ever added.
-const RECIPE_SELECT = "*, recipe_lines!recipe_id(*)";
+const RECIPE_SELECT = `${RECIPE_COLUMNS}, recipe_lines!recipe_id(${RECIPE_LINE_COLUMNS})`;
 
 export async function fetchRecipes(): Promise<Recipe[]> {
   const rows = await fetchAllPages<any>(
@@ -192,7 +201,7 @@ export async function fetchRecipes(): Promise<Recipe[]> {
         .range(from, to),
     "fetchRecipes",
   );
-  return rows.map(recipeFromRow);
+  return (await withRecipeCosts(rows)).map(recipeFromRow);
 }
 
 export async function fetchRecipe(id: string): Promise<Recipe> {
@@ -202,7 +211,8 @@ export async function fetchRecipe(id: string): Promise<Recipe> {
     .eq("id", id)
     .single();
   if (error) fail("fetchRecipe", error);
-  return recipeFromRow(data);
+  const [row] = await withRecipeCosts([data as any], id);
+  return recipeFromRow(row);
 }
 
 async function replaceRecipeLines(
@@ -235,7 +245,7 @@ export async function insertRecipe(
   const { data, error } = await requireSupabase()
     .from("recipes")
     .insert(recipeToRow(recipe))
-    .select("*")
+    .select("id")
     .single();
   if (error) fail("insertRecipe", error);
   await replaceRecipeLines(data.id, recipe);

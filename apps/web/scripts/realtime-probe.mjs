@@ -135,14 +135,14 @@ await Promise.all([member.ready(), stranger.ready(), signedOut.ready()]);
 // another tenant's and make the member's own miss look like a leak prevented.
 const { data: rows, error: readError } = await member.client
   .from("products")
-  .select("id, name, buying_price_per_pack")
+  .select("id, name, par_level")
   .limit(1);
 if (readError || !rows?.length) {
   console.error(`no product to change: ${readError?.message ?? "the catalogue is empty"}`);
   process.exit(2);
 }
 const subject = rows[0];
-const newPrice = Math.round(Number(subject.buying_price_per_pack ?? 0)) + 7;
+const newPrice = Math.round(Number(subject.par_level ?? 0)) + 7;
 
 /*
  * ── Why this retries, and why that is not the same as hiding a failure ─────
@@ -167,7 +167,7 @@ while (!delivered && Date.now() - startedAt < DELIVERY_BUDGET_MS) {
   rounds += 1;
   const { count, error: writeError } = await member.client
     .from("products")
-    .update({ buying_price_per_pack: newPrice }, { count: "exact" })
+    .update({ par_level: newPrice }, { count: "exact" })
     .eq("id", subject.id);
 
   // Before anything is said about events. An update that matched nothing is
@@ -185,7 +185,7 @@ while (!delivered && Date.now() - startedAt < DELIVERY_BUDGET_MS) {
     // an UPDATE to the value a row already holds still writes WAL, but this
     // keeps the rounds identical and the catalogue where it started.
     await member.client.from("products")
-      .update({ buying_price_per_pack: subject.buying_price_per_pack })
+      .update({ par_level: subject.par_level })
       .eq("id", subject.id);
   }
 }
@@ -195,9 +195,9 @@ check(true, "the change under test actually changed a row", `rounds: ${rounds}`)
 const mine = member.seen.filter((p) => p.new?.id === subject.id);
 check(mine.length > 0, "the member is told about their own venue's change");
 check(
-  mine.some((p) => Number(p.new?.buying_price_per_pack) === newPrice),
+  mine.some((p) => Number(p.new?.par_level) === newPrice),
   "and the message carries the new value",
-  mine.map((p) => p.new?.buying_price_per_pack).join(", "),
+  mine.map((p) => p.new?.par_level).join(", "),
 );
 
 check(stranger.seen.length === 0,
@@ -219,7 +219,7 @@ check(
 // Put the price back, so running this twice does not drift the catalogue.
 await member.client
   .from("products")
-  .update({ buying_price_per_pack: subject.buying_price_per_pack })
+  .update({ par_level: subject.par_level })
   .eq("id", subject.id);
 
 console.log();

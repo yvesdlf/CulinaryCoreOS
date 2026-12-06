@@ -2,6 +2,7 @@
 // Products list page
 // ---------------------------------------------------------------------------
 
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { useState, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Search, Download } from "lucide-react";
@@ -82,6 +83,7 @@ const STATUS_ITEMS: Record<string, string> = {
 export function ProductsPage() {
   const products = useProductStore((s) => s.products);
   const navigate = useNavigate();
+  const { seeCosts } = useCostAccess();
 
   // Filter state. Seeded from the URL so a link can point at a subset — the
   // dashboard's "allergens to verify" sends people to ?review=1, and a filter
@@ -148,15 +150,17 @@ export function ProductsPage() {
    * import rejects would be a strange thing to ship.
    */
   function exportCsv() {
+    // "Unit cost" (index 5) is a cost: dropped without COSTS access.
+    const keep = <T,>(row: T[]) => (seeCosts ? row : row.filter((_, i) => i !== 5));
     downloadCsv(
       datedFilename("ccos-products"),
       toCsv(
-        ["Name", "Brand", "Category", "Supplier", "Unit", "Unit cost",
+        keep(["Name", "Brand", "Category", "Supplier", "Unit", "Unit cost",
          "Yield %", "Status", "Allergens", "Allergens to verify",
          // Exported so the round trip can bring nutrition back in: nobody is
          // going to type it into a thousand forms.
-         "Kcal", "Fat g", "Carbs g", "Protein g", "Sodium mg"],
-        filtered.map((p) => [
+         "Kcal", "Fat g", "Carbs g", "Protein g", "Sodium mg"]),
+        filtered.map((p) => keep<string | number | null | undefined>([
           p.name,
           p.brand,
           p.category,
@@ -172,7 +176,7 @@ export function ProductsPage() {
           p.nutrition.carbsG,
           p.nutrition.proteinG,
           p.nutrition.sodiumMg,
-        ]),
+        ])),
       ),
     );
   }
@@ -297,7 +301,7 @@ export function ProductsPage() {
             <TableHead>Category</TableHead>
             <TableHead>Supplier</TableHead>
             <TableHead>Pack</TableHead>
-            <TableHead className="text-right">Unit Cost</TableHead>
+            {seeCosts && <TableHead className="text-right">Unit Cost</TableHead>}
             <TableHead className="text-right">Yield %</TableHead>
             <TableHead>Status</TableHead>
           </TableRow>
@@ -306,7 +310,7 @@ export function ProductsPage() {
           {filtered.length === 0 ? (
             <TableRow>
               <TableCell
-                colSpan={7}
+                colSpan={seeCosts ? 7 : 6}
                 className="h-24 text-center text-muted-foreground"
               >
                 No products found.
@@ -345,12 +349,14 @@ export function ProductsPage() {
                 </TableCell>
 
                 {/* Unit Cost */}
-                <TableCell className="text-right">
-                  <CurrencyDisplay
-                    value={product.cost.nettPricePerUnit}
-                    decimals={4}
-                  />
-                </TableCell>
+                {seeCosts && (
+                  <TableCell className="text-right">
+                    <CurrencyDisplay
+                      value={product.cost.nettPricePerUnit}
+                      decimals={4}
+                    />
+                  </TableCell>
+                )}
 
                 {/* Yield % */}
                 <TableCell

@@ -118,17 +118,17 @@ select t.expect_value(
 
 select t.expect_value($$
   select hours::text || ' at ' || rate::text || ' = ' || gross::text
-    from payroll_lines
+    from public.payroll_lines_for((select id from payroll_runs order by built_at desc limit 1))
    where employee_id = 'b0000000-0000-4000-8000-000000550001'$$,
   'carrying the corrected hours onto the line', '8.000 at 50000.00000 = 400000.00000');
 
 select t.expect_value($$
-  select corrections_applied::text from payroll_lines
+  select corrections_applied::text from public.payroll_lines_for((select id from payroll_runs order by built_at desc limit 1))
    where employee_id = 'b0000000-0000-4000-8000-000000550001'$$,
   'and saying on the line that a correction is behind the figure', '1');
 
 select t.expect_value($$
-  select employee_name from payroll_lines
+  select employee_name from public.payroll_lines_for((select id from payroll_runs order by built_at desc limit 1))
    where employee_id = 'b0000000-0000-4000-8000-000000550001'$$,
   'the name is copied onto the line, not joined — a file is a record of what was sent',
   'Pat Payroll');
@@ -138,6 +138,22 @@ select t.expect_value($$
   'built and sent are different acts, so it starts as a draft', 'DRAFT');
 
 select '── a period cannot be paid twice' as "──";
+
+select t.expect_refused($$
+  select public.export_payroll_run(
+    (select id from payroll_runs order by built_at desc limit 1))$$,
+  'a run that nobody has approved cannot be exported', 'not approved');
+
+select t.expect_refused($$
+  select public.approve_payroll_run(
+    (select id from payroll_runs order by built_at desc limit 1))$$,
+  'the person who built a run cannot approve it while somebody else could',
+  'someone else approves it');
+
+select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
+select t.expect_ok($$select public.approve_payroll_run((select id from payroll_runs order by built_at desc limit 1))$$,
+  'the owner approves the run');
+select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
 
 select t.expect_value($$
   select public.export_payroll_run(
@@ -179,6 +195,11 @@ select t.expect_value(
   '''the rate was wrong for the whole fortnight'') is not null)::text',
   'with a reason, the period can be run again', 'true');
 
+select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
+select t.expect_ok($$select public.approve_payroll_run((select id from payroll_runs where status = 'DRAFT' limit 1))$$,
+  'the owner approves the run');
+select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
+
 select t.expect_value($$
   select public.export_payroll_run(
     (select id from payroll_runs where status = 'DRAFT' limit 1))::text$$,
@@ -202,6 +223,11 @@ select t.expect_value(
   'select (public.build_payroll_run(' || quote_literal(:'demo') ||
   '::uuid, current_date - 300, current_date - 290) is not null)::text',
   'a period nobody worked still builds', 'true');
+select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
+select t.expect_ok($$select public.approve_payroll_run((select id from payroll_runs where status = 'DRAFT' limit 1))$$,
+  'the owner approves the run');
+select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
+
 select t.expect_refused($$
   select public.export_payroll_run(
     (select id from payroll_runs where status = 'DRAFT' limit 1))$$,
@@ -224,9 +250,12 @@ select t.expect_refused(
   -- 0116 made the message name the scope, because the commonest reason to
   -- hit it is now a head of department who holds Pay on one unit.
   'Pay access across the venue');
-select t.expect_value($$
-  select count(*)::text from payroll_lines$$,
-  'nor reads anybody''s wages', '0');
+select t.expect_refused($$
+  select count(*) from public.payroll_lines_for(
+    (select id from payroll_runs order by built_at desc limit 1))$$,
+  'nor reads anybody''s wages', 'no such payroll run');
+select t.expect_refused($$select count(*) from payroll_lines$$,
+  'and a direct read of the lines table is refused outright', 'permission denied');
 
 reset role;
 rollback;

@@ -40,11 +40,15 @@ select t.expect_value($$
   select count(*)::text from member_access
    where user_id='a0000000-0000-0000-0000-00000000000a' and level <> 'NONE'$$,
   'a new administrator is granted most of the platform',
-  (select (count(*) - 1)::text from app_sections));
+  (select (count(*) - 2)::text from app_sections));
 select t.expect_value($$
   select count(*)::text from member_access
    where user_id='a0000000-0000-0000-0000-00000000000a' and section_code='PAY'$$,
-  'and Pay is the one section they are not', '0');
+  'and Pay is not one of them', '0');
+select t.expect_value($$
+  select count(*)::text from member_access
+   where user_id='a0000000-0000-0000-0000-00000000000a' and section_code='PAY_APPROVE'$$,
+  'nor is approving a payroll (0156)', '0');
 
 select t.act_as('a0000000-0000-0000-0000-000000000003', 'nobody@test.local');
 select t.expect_fail($$
@@ -229,8 +233,11 @@ select '── pay: nobody without the grant sees a figure ───────
 set local role authenticated;
 select t.act_as('a0000000-0000-0000-0000-000000000003', 'nobody@test.local');
 
-select t.expect_value($$select count(*)::text from pay_rates$$,
+select t.expect_value($$select count(*)::text from public.pay_rates_list(
+   (select id from organizations where name='Demo Kitchen'))$$,
   'somebody with no Pay grant sees no rates at all', '0');
+select t.expect_refused($$select count(*) from pay_rates$$,
+  'and a direct read of the table is refused outright', 'permission denied');
 select t.expect_value($$select count(*)::text from labour_cost_daily$$,
   'and no labour cost either, which would difference back to a rate', '0');
 
@@ -238,7 +245,8 @@ select t.expect_value($$select count(*)::text from labour_cost_daily$$,
 -- than an empty table. Without this pair the whole section passes against no
 -- data at all, which is the third false pass in _harness.sql.
 select t.act_as('a0000000-0000-0000-0000-000000000001', 'owner@test.local');
-select t.expect_value($$select count(*)::text from pay_rates
+select t.expect_value($$select count(*)::text from public.pay_rates_list(
+   (select id from organizations where name='Demo Kitchen'))
    where note is distinct from 'seed_financials'$$,
   'the owner sees every one, so the refusal above was a refusal', '5');
 

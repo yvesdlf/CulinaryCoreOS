@@ -112,7 +112,9 @@ select t.expect_value($$
      -- check already accepts. It was missing only because no view had
      -- needed it until `written_answers_to_mark` (0125), which hands out
      -- exam model answers and should not settle for read.
-     and pg_get_viewdef(c.oid) !~ '(auth_employee_id|auth_employee_org|auth_supplier_id|can_read_section|can_write_section)\('
+     and pg_get_viewdef(c.oid) !~ '(auth_employee_id|auth_employee_org|auth_supplier_id|auth_section_orgs|can_read_section|can_write_section)\('
+     -- `auth_section_orgs` is `can_read_section` over the caller's venues,
+     -- evaluated once per query: the cost gates of 0157.
      -- The member list: every member sees who else works here (0083).
      and c.relname not in ('organization_people')$$,
   'every view a signed-in user can read is invoker-rights or filtered by section or identity', '');

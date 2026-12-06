@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { useProductStore } from "@/stores/product-store";
 import { useSubRecipeStore } from "@/stores/sub-recipe-store";
 import { calculateLineCost } from "@/engine/cost-engine";
@@ -31,6 +32,7 @@ export function IngredientLinesTable({
   onChange,
   readOnly = false,
 }: IngredientLinesTableProps) {
+  const { seeCosts } = useCostAccess();
   const getProduct = useProductStore((s) => s.getById);
   const getSubRecipe = useSubRecipeStore((s) => s.getById);
 
@@ -122,8 +124,12 @@ export function IngredientLinesTable({
             <TableHead className="w-16">Unit</TableHead>
             <TableHead className="w-20">Ref%</TableHead>
             <TableHead className="w-24">Gross Qty</TableHead>
-            <TableHead className="w-24">Cost/Unit</TableHead>
-            <TableHead className="w-24 text-right">Cost</TableHead>
+            {seeCosts && (
+              <>
+                <TableHead className="w-24">Cost/Unit</TableHead>
+                <TableHead className="w-24 text-right">Cost</TableHead>
+              </>
+            )}
             {!readOnly && <TableHead className="w-12" />}
           </TableRow>
         </TableHeader>
@@ -131,7 +137,7 @@ export function IngredientLinesTable({
           {lines.length === 0 ? (
             <TableRow>
               <TableCell
-                colSpan={readOnly ? 8 : 9}
+                colSpan={(readOnly ? 6 : 7) + (seeCosts ? 2 : 0)}
                 className="h-24 text-center text-muted-foreground"
               >
                 No ingredients added. Click "Add ingredient" below to start.
@@ -196,19 +202,23 @@ export function IngredientLinesTable({
                 <TableCell className="tabular-nums">
                   {formatNumber(line.grossQty)}
                 </TableCell>
-                <TableCell className="tabular-nums text-muted-foreground">
-                  {/*
-                    Four places, not two: a per-unit cost is often a fraction of
-                    a rupiah per gram, and at two it renders as 0,00 for half the
-                    catalogue. Formatted rather than raw toFixed, so it uses the
-                    same decimal separator as every other number on the page —
-                    "120000.0000" beside "Rp 10.800,00" reads as unfinished.
-                  */}
-                  {formatNumber(line.costPerUnit, 4)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums font-medium">
-                  {formatCurrency(parseFloat(line.lineCost), undefined, COST_DECIMALS)}
-                </TableCell>
+                {seeCosts && (
+                  <>
+                  <TableCell className="tabular-nums text-muted-foreground">
+                    {/*
+                      Four places, not two: a per-unit cost is often a fraction of
+                      a rupiah per gram, and at two it renders as 0,00 for half the
+                      catalogue. Formatted rather than raw toFixed, so it uses the
+                      same decimal separator as every other number on the page —
+                      "120000.0000" beside "Rp 10.800,00" reads as unfinished.
+                    */}
+                    {formatNumber(line.costPerUnit, 4)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums font-medium">
+                    {formatCurrency(parseFloat(line.lineCost), undefined, COST_DECIMALS)}
+                  </TableCell>
+                  </>
+                )}
                 {!readOnly && (
                   <TableCell>
                     <Button

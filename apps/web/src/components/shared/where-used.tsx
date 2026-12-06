@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 import { Network } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { getDependents } from "@/engine/cascade";
 import { formatPercent } from "@/lib/format";
 import { useRecipeStore } from "@/stores/recipe-store";
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export function WhereUsed({ entityId, selfId }: Props) {
+  const { seeCosts } = useCostAccess();
   const recipes = useRecipeStore((s) => s.recipes);
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);
 
@@ -99,9 +101,11 @@ export function WhereUsed({ entityId, selfId }: Props) {
                     >
                       {r.name}
                     </Link>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {formatPercent(r.pricing.foodCostPercent)}
-                    </span>
+                    {seeCosts && (
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {formatPercent(r.pricing.foodCostPercent)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

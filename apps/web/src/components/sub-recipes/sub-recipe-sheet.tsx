@@ -15,6 +15,7 @@
 import { useMemo } from "react";
 import type { SubRecipe } from "@ccos/shared";
 
+import { useCostAccess } from "@/components/shared/cost-gate";
 import { useProductStore } from "@/stores/product-store";
 import { useSubRecipeStore } from "@/stores/sub-recipe-store";
 import { allergenBreakdown } from "@/engine/allergen-breakdown";
@@ -26,6 +27,7 @@ import { formatCurrency, formatNumber } from "@/lib/format";
 import { AllergenGlyph } from "@/components/shared/allergen-glyph";
 
 export function SubRecipeSheet({ subRecipe }: { subRecipe: SubRecipe }) {
+  const { seeCosts } = useCostAccess();
   const products = useProductStore((s) => s.products);
   const subRecipes = useSubRecipeStore((s) => s.subRecipes);
   const recipes = useRecipeStore((s) => s.recipes);
@@ -124,7 +126,9 @@ export function SubRecipeSheet({ subRecipe }: { subRecipe: SubRecipe }) {
             <tr className="border-b text-left">
               <th scope="col" className="py-1 font-medium">Quantity</th>
               <th scope="col" className="py-1 font-medium">Ingredient</th>
-              <th scope="col" className="py-1 text-right font-medium">Cost</th>
+              {seeCosts && (
+                <th scope="col" className="py-1 text-right font-medium">Cost</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -134,9 +138,11 @@ export function SubRecipeSheet({ subRecipe }: { subRecipe: SubRecipe }) {
                   {formatNumber(l.nettQty)} {l.nettUnit}
                 </td>
                 <td className="py-1.5">{lineName(l)}</td>
-                <td className="py-1.5 text-right tabular-nums">
-                  {formatCurrency(l.lineCost)}
-                </td>
+                {seeCosts && (
+                  <td className="py-1.5 text-right tabular-nums">
+                    {formatCurrency(l.lineCost)}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -168,17 +174,23 @@ export function SubRecipeSheet({ subRecipe }: { subRecipe: SubRecipe }) {
 
       <section className="mt-6 grid gap-6 sm:grid-cols-2 print:grid-cols-1">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide">Batch cost</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide">
+            {seeCosts ? "Batch cost" : "Batch"}
+          </h2>
           <dl className="mt-2 space-y-1 text-sm">
             {[
-              ["Ingredients", formatCurrency(subRecipe.totalCost)],
+              ...(seeCosts
+                ? [["Ingredients", formatCurrency(subRecipe.totalCost)]]
+                : []),
               [
                 "Batch yield",
                 `${formatNumber(subRecipe.batchYield.qty)} ${subRecipe.batchYield.unit}`,
               ],
               // The figure a dish multiplies by, which is what makes this
               // preparation cost anything upstream.
-              ["Cost per unit", formatCurrency(subRecipe.costPerUnit)],
+              ...(seeCosts
+                ? [["Cost per unit", formatCurrency(subRecipe.costPerUnit)]]
+                : []),
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">{k}</dt>
