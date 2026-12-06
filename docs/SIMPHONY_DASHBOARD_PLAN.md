@@ -11,14 +11,18 @@ gift cards, multi-currency) are **not** here — they are owner decisions and
 most are the queued P2 POS brief. See §4 of the comparison.
 
 ## Gate (must clear first)
-- [ ] The six report PRs (#23–#28) and the two fixes merge to `main`. This
+- [x] ~~The six report PRs (#23–#28) and the two fixes merge to `main`.~~
+      **Cleared 2026-11-30:** #23–#32 merged; main green since #34. This
       needs the `git push --force-with-lease` the owner must authorise. Every
       item below extends the dashboard or the Reports page the reports stack
       builds, so building before the stack lands means rebasing onto sand.
       **Nothing below starts until main carries the reports.**
 
 ## P0 — The dashboard (the owner's stated focus)
-- [ ] **D1 Comparison tiles.** Net sales, gross profit, cost of goods as
+- [x] **D1 Comparison tiles.** *Shipped as #31's money card* — any period
+      against the one before and the same period a year ago, with variance.
+      Note: for "Today" the previous period is yesterday, not the same
+      weekday last week; R1 below covers that comparison. Net sales, gross profit, cost of goods as
       *today vs same-day-last-week vs same-day-last-year, with variance %*.
       Reuse the period engine's `sameTimeLastYear`. New `overview_comparison`
       view or RPC; a `ComparisonTile` component; place on the dashboard.
@@ -38,7 +42,10 @@ most are the queued P2 POS brief. See §4 of the comparison.
       year with variance. Native period-engine output; invoker-rights RPC.
 - [ ] **R2 Sales / Service by Weekday** — takings and covers by weekday and
       daypart-where-available; "which days make money".
-- [ ] **R3 Labour pack** — Clock-in status, Time-card summary (hours & pay by
+- [x] **R3 Labour pack** *Mostly shipped as #32's Payroll and Productivity
+      tabs* (hours and pay per person, gated on Pay). Not built: a live
+      clock-in status view.
+      Original: — Clock-in status, Time-card summary (hours & pay by
       job code), Payroll summary, from rota/shifts/clock-ins/pay rates. Gated
       on Pay for the money columns.
 - [ ] **R4 Posting Calendar** — red/green calendar of which business dates have
