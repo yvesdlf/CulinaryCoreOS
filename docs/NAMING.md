@@ -7,7 +7,7 @@ revisit this before trademark filing / public launch.
 ## Why it needs revisiting
 "CulinaryCore" started as a generic placeholder in the original SRS draft —
 not derived from the source data, not connected to the actual originating
-business (Chupacabras/Arriba, Bali), and fairly generic-sounding compared to
+business, and fairly generic-sounding compared to
 competitors. "OS" was appended to signal the platform's growth beyond a
 recipe manager into a full hospitality operating system.
 
