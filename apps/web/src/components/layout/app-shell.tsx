@@ -1,13 +1,15 @@
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar";
 import { AppHeader } from "./app-header";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { useCatalogueRefresh } from "@/hooks/use-catalogue-refresh";
 import { useCatalogueLive } from "@/hooks/use-catalogue-live";
 import { Assistant } from "@/components/ai/assistant";
 import { MockDataBanner } from "./mock-data-banner";
+import { ErrorBoundary } from "./error-boundary";
 
 export function AppShell() {
+  const { pathname } = useLocation();
   // Mounted once, at the shell, so every page benefits without each one
   // remembering to ask.
   useCatalogueRefresh();
@@ -26,7 +28,11 @@ export function AppShell() {
         {/* SidebarInset renders the <main> landmark; this is only the
             scroll container, so it must not be another one. */}
         <div className="flex-1 overflow-auto p-6">
-          <Outlet />
+          {/* Keyed on the route: a page that throws keeps the shell, and
+              going anywhere else starts clean. */}
+          <ErrorBoundary where="page" key={pathname}>
+            <Outlet />
+          </ErrorBoundary>
           {/* Every page. The panel knows which one from the route. */}
           <Assistant />
         </div>
