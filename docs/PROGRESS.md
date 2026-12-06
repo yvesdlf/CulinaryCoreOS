@@ -2354,3 +2354,19 @@ waiting for an answer.
       and report keeps its own gate. Dashboard: Customise, Save for me, Use
       the default, Save as a role's default. Reports: find, browse by
       category, pin to My reports, arrange. Keyboard-suite tests for both.
+
+## Programme P0: a safe first deployment
+
+The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
+
+- [x] DEPLOY.md is true again. It has a production order (§0) and an
+      Operations section. A readiness sheet lists every setting and secret
+      by name.
+- [x] A crash shows a way out, not a blank page. Every crash passes through
+      one scrubbed function, ready for an error-reporting provider.
+- [x] The "sample data" banner is tested. A deployment is smoke-tested by
+      script, and CI runs the same checks.
+- [x] Backup and restore rehearsed: a dump of staging restored with every row
+      count identical (`docs/RUNBOOK_BACKUPS.md`).
+- [ ] Waiting on the owner: an error-reporting provider (P0.5), and the
+      Vercel production variables (P0.8).

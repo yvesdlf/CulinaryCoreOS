@@ -20,6 +20,12 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173",
     trace: "retain-on-failure",
+    // Vercel previews sit behind Deployment Protection. Its automation
+    // bypass secret (Vercel → Settings → Deployment Protection) lets the
+    // smoke test through; unset, nothing is sent.
+    extraHTTPHeaders: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+      ? { "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
+      : undefined,
     screenshot: "only-on-failure",
   },
 

@@ -4,14 +4,47 @@ The app is a static front end talking to Supabase. There is no server of our
 own, so deployment is two things: a Supabase project, and somewhere to serve
 the built files.
 
-Nothing here has been run against a live project. It is written from how the
-local stack is configured and should be followed carefully the first time.
+**What has been run.** A staging project, `culinarycoreos-staging`
+(ap-southeast-1), was built from this file:
 
-**What is already connected:** a Vercel project, `culinary-core-os`, is linked
-to this repository and has been failing on every pull request. It had no
-configuration in the repository at all, so it was guessing at a pnpm workspace
-whose application lives in `apps/web`. `vercel.json` now says what to do — see
-§3. Nothing about the Supabase side exists yet.
+- the migrations were pushed with `supabase db push`, and every push since
+  has been checked with `--dry-run` first;
+- the database suite was run against it (§1);
+- the first owner signed up, and the probe rows were removed afterwards;
+- a backup was dumped from it and restored elsewhere
+  (`docs/RUNBOOK_BACKUPS.md`).
+
+Production has not been created. Every setting and secret a deployment
+depends on is listed, by name only, in `docs/DEPLOY_READINESS.md`.
+
+**What is already connected.** A Vercel project, `culinary-core-os`, is
+linked to this repository. It builds every pull request from `vercel.json`
+(§3). Its previews sit behind Vercel's Deployment Protection.
+
+## 0. A first production deploy, in order
+
+1. Create the production Supabase project. Choose the region with care (§1).
+2. Before any push, take a dump of anything that already exists
+   (`docs/RUNBOOK_BACKUPS.md` §2).
+3. Run `supabase db push --linked --dry-run`. It must list exactly the
+   migrations you expect. Then run `supabase db push --linked`.
+4. Set the auth settings (§1): **Confirm email** on, the site and redirect
+   URLs, and SMTP.
+5. Set the function secrets that are needed (`docs/DEPLOY_READINESS.md`).
+6. The first owner signs up. Run `bootstrap_catalogue.sh` into that
+   organisation (§2).
+7. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Production in
+   Vercel. Then deploy `main`.
+8. Run `apps/web/scripts/smoke-deployed.sh https://<production-domain>`. All
+   five checks must pass:
+   - the page loads with no errors under the CSP;
+   - the security headers are served;
+   - a deep link opens the app;
+   - no sample catalogue is showing;
+   - a signed-out caller reads nothing.
+9. Record the backup plan and the date in `docs/RUNBOOK_BACKUPS.md`.
+
+The suite in §1 runs on staging only. **Never point it at production.**
 
 ## 1. Supabase project
 
@@ -170,8 +203,25 @@ These are known gaps rather than oversights, and each changes behaviour:
 - **Payment.** Invoices reach "approved for payment" and stop. Execution
   belongs with an AP or bank provider by design.
 
-## 6. Operational gaps
+## 6. Operations
 
-No error monitoring, no backup restore has been rehearsed, and no runbook
-exists. Supabase takes automatic backups on paid plans; restoring one has not
-been tested here.
+- **Crashes.**
+  - A page that throws shows a way out: reload, or go to the dashboard.
+    The sidebar stays usable, and moving to another page clears the error.
+  - A crash of the whole app shows the same screen.
+  - Every crash, uncaught error and unhandled promise goes through
+    `apps/web/src/lib/error-reporting.ts`. It removes email addresses,
+    tokens and long numbers first.
+  - **No error-reporting provider is connected yet**, so crashes only reach
+    the browser console. When one is chosen, it plugs in to that one file.
+- **Backups.** See `docs/RUNBOOK_BACKUPS.md`. The platform's backups depend
+  on the plan. A logical dump was taken from staging and restored elsewhere
+  on 2026-12-06, and every row count matched.
+- **Migrations in CI.** CI rebuilds the schema from empty and runs the
+  database suite on every pull request. It does not reach staging, because
+  that would need a database credential stored in GitHub, and none has been
+  approved. Pushing to staging stays a manual step, always preceded by a
+  `--dry-run`.
+- **Smoke test.** `apps/web/scripts/smoke-deployed.sh <url>` checks a
+  deployment. CI runs the same checks on every pull request, against the
+  production build served with the production headers.

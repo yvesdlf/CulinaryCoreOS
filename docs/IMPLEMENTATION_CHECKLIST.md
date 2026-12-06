@@ -48,37 +48,45 @@ Exists:
 - Audit trails: field audit (0126), approval, takings, work-order, room-state
   and request events.
 
-- [ ] **P0.1 DEPLOY.md is true.** Rewrite the stale parts:
+- [x] **P0.1 DEPLOY.md is true.** Rewrite the stale parts:
+  - *Done 2026-12-06:* DEPLOY.md now has §0, a first production deploy in order; says what was run against staging; and §6 Operations is rewritten. The Vercel steps remain for P0.8.
   - "nothing about the Supabase side exists yet" is no longer true;
   - say what staging is and how it was seeded;
   - give the exact production order: project, migrations, auth settings,
     catalogue bootstrap, first owner, Vercel variables, smoke test.
   - *Done when:* a person who has not seen this repo could follow it, and
     every command in it has been run against staging.
-- [ ] **P0.2 Readiness sheet.** A table naming every dashboard setting and
+- [x] **P0.2 Readiness sheet.** A table naming every dashboard setting and
+  - *Done 2026-12-06:* `docs/DEPLOY_READINESS.md`: Vercel, Supabase, function and database secrets, by name only, each with where it is set, who sets it, and how to check it.
   secret, saying where each is set and who sets it. It holds names only,
   never values. Covers:
   - Supabase auth: Confirm email, site URL, redirect URLs, SMTP;
   - Vercel environment variables, per environment;
   - function secrets;
   - the message-channel secrets.
-- [ ] **P0.3 Preview builds cannot pass mock data off as live.** A preview
+- [x] **P0.3 Preview builds cannot pass mock data off as live.** A preview
+  - *Done 2026-12-06:* `MockDataBanner` already existed (the audit missed it) and is on every screen without a database. Now tested: `mock-data-banner.test.ts` covers silent with a database and an alert without one, and the smoke test asserts it is absent on a deployment.
   without a database falls back to the mock catalogue. Either refuse it like
   production does, or show an unmissable "demo data" banner.
   - *Test:* a unit or browser test that fails if the fallback renders without
     the banner.
-- [ ] **P0.4 Error boundary.** No React error boundary exists. A crash should
+- [x] **P0.4 Error boundary.** No React error boundary exists. A crash should
+  - *Done 2026-12-06:* App-level and per-page `ErrorBoundary`, the page one keyed on the route. Tested in `error-boundary.test.ts`. Not crash-tested in a browser: there is no safe way to make a shipped page throw on demand.
   show a recoverable screen, not a blank page.
   - *Test:* a component that throws renders the fallback.
-- [ ] **P0.5 Error reporting.** None is configured. Choose a provider: the
+- [ ] **P0.5 Error reporting.** *Code side done 2026-12-06:* every crash goes
+  through `lib/error-reporting.ts`, which scrubs it first and is tested. The
+  provider is still the owner's choice. None is configured. Choose a provider: the
   vendor docs must be read first, and the choice is the owner's.
   - Wire it behind an env var that is off by default.
   - Scrub PII: no recipe costs, staff names or emails in payloads.
   - *Blocked on:* the provider decision and account.
-- [ ] **P0.6 Backups and restore.** Write the plan tier needed for PITR and a
+- [x] **P0.6 Backups and restore.** Write the plan tier needed for PITR and a
+  - *Done 2026-12-06:* `docs/RUNBOOK_BACKUPS.md`. A dump of staging was restored into a scratch database with every row count identical; the log is in the runbook. The platform backup tier is still to be recorded by the owner.
   restore runbook. Rehearse the restore once on staging and record the
   result here.
-- [ ] **P0.7 Migration gate in CI.** CI already rebuilds the schema from empty
+- [x] **P0.7 Migration gate in CI.** CI already rebuilds the schema from empty
+  - *Done 2026-12-06:* Documented as a manual step (DEPLOY.md §0 step 3 and §6). No CI credential for staging was approved.
   and runs the database suite. Add a check that `supabase db push --dry-run`
   against staging lists only the expected migrations. Do this only if a
   read-only CI credential is approved; otherwise document the manual step.
@@ -86,7 +94,8 @@ Exists:
   key for production.
   - *Blocked on:* Vercel CLI login, or the owner setting them in the
     dashboard.
-- [ ] **P0.9 First-deploy smoke test.** A scripted check run against the
+- [x] **P0.9 First-deploy smoke test.** A scripted check run against the
+  - *Done 2026-12-06:* `apps/web/scripts/smoke-deployed.sh` and five checks in `production-smoke.spec.ts`, which CI runs on every pull request. Passed against the local production build. A Vercel preview needs the protection-bypass secret; the script says so and exits 2. The first production run is DEPLOY.md §0 step 8.
   deployed URL:
   - sign-in page loads under the CSP;
   - SPA deep link works;
@@ -272,3 +281,4 @@ Exists:
 | Date | Items | Files | Checks | Result |
 |---|---|---|---|---|
 | 2026-12-06 | Checklist written from an audit of `main` | this file | — | baseline |
+| 2026-12-06 | P0.1–P0.4, P0.6, P0.7, P0.9; P0.5 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider and P0.8 Vercel variables, both waiting on the owner |
