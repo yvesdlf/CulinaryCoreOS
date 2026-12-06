@@ -41,6 +41,7 @@ import {
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { ReportSchedulesButton } from "@/components/reports/report-schedules-dialog";
 import { VenueLogo } from "@/components/shared/venue-logo";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
@@ -285,7 +286,9 @@ export function ReportsPage() {
         <PageHeader
           title="Reports"
           description="Figures the venue already computes, in one place. Where a number comes with a caveat, the caveat is beside it — a total that hides what it could not count is worse than no total."
-        />
+        >
+          <ReportSchedulesButton />
+        </PageHeader>
       </div>
 
       {/*

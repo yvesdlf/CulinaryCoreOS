@@ -356,10 +356,24 @@ Exists:
 - [ ] **P7.2 Delivery receipts.** An inbound handler for provider receipts,
   matched on the stored provider id.
   - *Blocked on:* the channel provider (Meta / WhatsApp or email).
-- [ ] **P7.3 Scheduled reports.** A schedule table, a renderer, and delivery
+- [x] **P7.3 Scheduled reports.** A schedule table, a renderer, and delivery
   through the outbox.
   - *Blocked on:* the same channel keys as P7.2 for delivery. The schedule
     and render can be built first.
+  - *Done:* 0155, test 94 (21 checks, mutation-checked).
+    - `report_schedules` (daily, weekly or monthly, at an hour in the venue's
+      time) and `report_runs`, which keep each CSV.
+    - pg_cron runs `run_due_report_schedules` every 15 minutes.
+    - A run renders as the person who scheduled it, through the same gates
+      as the screen. If they have left the venue, the run is skipped and the
+      schedule switched off.
+    - The CSV carries the venue, period, author and caveats.
+    - Each run raises REPORT_READY through the outbox. In the app it arrives
+      now; email and WhatsApp wait on P7.2's keys.
+    - UI: Reports → Schedules: add, switch off, delete, download a run.
+      Browser-checked end to end.
+    - Profit by outlet and labour against revenue for now. More reports are
+      a renderer branch each.
 - [x] **P7.4 Demo data is marked and resettable.** Rows are flagged
   fictional, the UI says so, and there is one reset action. Purging must
   never touch real rows.
@@ -400,3 +414,4 @@ Exists:
 | 2026-12-06 | P1.1–P1.4, P2.1–P2.4 | 0144–0146; tests 83–85; `DECISIONS.md`, `POS_IMPORT_CONTRACT.md`; `accounting.ts`, `accounting-tab.tsx`, `purchasing.tsx`; `takings-file.ts` (+test), `takings-tab.tsx`, `menu-engineering.tsx`, `inventory.ts`, `purchasing.ts`; two browser tests | DB suite all passing; typecheck; lint 0 errors; 726 unit tests; build; both browser tests | P1.5 and P2.5 waiting on the owner's provider and vendor |
 | 2026-12-06 | P3.1, P4.2, P5.1 | `SEVENROOMS.md`, `WORKFORCE_GAPS.md`; 0147, 0148; tests 86, 87; `engine/scheduling.ts` (+test), `rota-tabs.tsx`, `people.ts`, `portal.tsx` | DB suite 1773 passing; lint 0 errors; 728 unit tests; build; keyboard suite 14/14 | P3.2/P3.3 wait on SevenRooms partner access; demand-aware rota waits on the owner's labour standard |
 | 2026-12-06 | P5.2, P6.1, P6.2, P7.1, P7.4, P7.5 | 0149–0154; tests 88–93; `sample-data.ts`, `demo-venue-banner.tsx`, `sample-data-card.tsx`, `integrations-tab.tsx`; test 51 raises its sent order as an import; `recruitment.ts`, `candidates-dialog.tsx`, `administration.tsx`; `approval-limits-card.tsx`, `settings.tsx`; `purchasing.ts`, `purchasing.tsx`; test 84 isolation fix | DB suite all passing; lint 0 errors; 728 unit tests; build; browser suites 63/63 | P5.2 retention period and P6.1 limits are the owner's values |
+| 2026-12-06 | P7.3 | 0155; test 94; `report-schedules.ts`, `report-schedules-dialog.tsx`, `reports.tsx` | test 94 21/21; mutation check; typecheck; lint 0 errors; browser end to end | Email or WhatsApp delivery waits on P7.2 |

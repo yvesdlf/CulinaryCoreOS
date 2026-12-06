@@ -26,6 +26,7 @@ export * from "./food-cost";
 export * from "./sales";
 export * from "./purchasing";
 export * from "./sample-data";
+export * from "./report-schedules";
 export * from "./people";
 export * from "./operations";
 export * from "./administration";
