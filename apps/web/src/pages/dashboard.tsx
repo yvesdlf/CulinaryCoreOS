@@ -23,6 +23,7 @@ import type Decimal from "decimal.js";
 import { PageHeader } from "@/components/layout/page-header";
 import { VenueLine, UnitTiles } from "@/components/shared/overview-tiles";
 import { FinancialComparison } from "@/components/shared/financial-comparison";
+import { SalesPace } from "@/components/shared/sales-pace";
 import {
   fetchVenueOverview, fetchUnitOverview,
   type VenueOverview, type UnitOverview,
@@ -231,6 +232,7 @@ export function DashboardPage() {
             * under it. Gated to money-readers inside the component.
             */}
           <FinancialComparison maySeeMoney={venue.maySeeMoney} />
+          <SalesPace maySeeMoney={venue.maySeeMoney} />
           <VenueLine venue={venue} />
           <UnitTiles units={units} />
         </section>

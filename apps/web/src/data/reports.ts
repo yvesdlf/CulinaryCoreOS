@@ -1215,3 +1215,96 @@ export async function fetchSalesByChannel(
     daysWithData: num(r.days_with_data),
   }));
 }
+
+// ── Which days make money, how a day compares, which were posted (0141) ────
+// Three reports the Simphony research found the venue already leans on. All
+// read revenue_daily, so each is REVENUE-gated per outlet and venue-scoped.
+
+/** One outlet on one business date, against the same weekday 7 and 364 days before. */
+export interface SalesVarianceRow {
+  unitCode: string | null;
+  unitName: string | null;
+  net: number | null;
+  covers: number | null;
+  netWeekBefore: number | null;
+  coversWeekBefore: number | null;
+  netYearBefore: number | null;
+  coversYearBefore: number | null;
+  vsWeekPercent: number | null;
+  vsYearPercent: number | null;
+}
+
+export async function fetchSalesVariance(on: string): Promise<SalesVarianceRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("sales_variance", { p_on: on });
+  if (error) fail("fetchSalesVariance", error);
+  const opt = (v: any) => (v == null ? null : Number(v));
+  return (data ?? []).map((r: any) => ({
+    unitCode: r.business_unit_code ?? null,
+    unitName: r.business_unit_name ?? null,
+    net: opt(r.net),
+    covers: opt(r.covers),
+    netWeekBefore: opt(r.net_week_before),
+    coversWeekBefore: opt(r.covers_week_before),
+    netYearBefore: opt(r.net_year_before),
+    coversYearBefore: opt(r.covers_year_before),
+    vsWeekPercent: opt(r.vs_week_percent),
+    vsYearPercent: opt(r.vs_year_percent),
+  }));
+}
+
+/** One ISO weekday (1 = Monday) over a range; always seven rows. */
+export interface WeekdayRow {
+  weekday: number;
+  weekdayName: string;
+  calendarDays: number;
+  tradingDays: number;
+  net: number;
+  covers: number;
+  avgNetPerTradingDay: number | null;
+  avgSpend: number | null;
+  shareOfNet: number | null;
+}
+
+export async function fetchSalesByWeekday(from: string, to: string): Promise<WeekdayRow[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("sales_by_weekday", { p_from: from, p_to: to });
+  if (error) fail("fetchSalesByWeekday", error);
+  const num = (v: any) => (v == null ? 0 : Number(v));
+  const opt = (v: any) => (v == null ? null : Number(v));
+  return (data ?? []).map((r: any) => ({
+    weekday: num(r.weekday),
+    weekdayName: r.weekday_name ?? "",
+    calendarDays: num(r.calendar_days),
+    tradingDays: num(r.trading_days),
+    net: num(r.net),
+    covers: num(r.covers),
+    avgNetPerTradingDay: opt(r.avg_net_per_trading_day),
+    avgSpend: opt(r.avg_spend),
+    shareOfNet: opt(r.share_of_net),
+  }));
+}
+
+export type PostingStatus = "POSTED" | "PARTIAL" | "MISSING" | "FUTURE" | "NO_OUTLETS";
+
+/** One date in a range: whether its takings were posted. */
+export interface PostingDay {
+  onDate: string;
+  outletsPosted: number;
+  outletsExpected: number;
+  net: number | null;
+  status: PostingStatus;
+}
+
+export async function fetchPostingCalendar(from: string, to: string): Promise<PostingDay[]> {
+  const { data, error } = await requireSupabase()
+    .rpc("posting_calendar", { p_from: from, p_to: to });
+  if (error) fail("fetchPostingCalendar", error);
+  return (data ?? []).map((r: any) => ({
+    onDate: String(r.on_date),
+    outletsPosted: Number(r.outlets_posted ?? 0),
+    outletsExpected: Number(r.outlets_expected ?? 0),
+    net: r.net == null ? null : Number(r.net),
+    status: (r.status ?? "MISSING") as PostingStatus,
+  }));
+}

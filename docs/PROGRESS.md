@@ -2326,3 +2326,25 @@ waiting for an answer.
       against the shifts, and usage from `sales_usage_theoretical`, so cost of
       goods, labour-against-revenue, profit-by-outlet and the new comparison
       all show a real P&L.
+
+## Simphony plan: four reports' worth of questions, and the dashboard's next step (#36)
+
+- [x] **R1 Sales variance, R2 by weekday, R4 posting calendar** (0141, test 80,
+      15 checks). A day against the same weekday 7 and 364 days before; seven
+      weekday rows averaged over the days that traded; every date marked
+      POSTED, PARTIAL, MISSING, FUTURE or NO_OUTLETS. Three Reports tabs.
+- [x] **D2 Sales against the forecast** (0142, test 81, 9 checks,
+      mutation-tested). Fifteen days of posted beside forecast on the
+      dashboard, money-readers only. Days nobody posted are left out of the
+      pace rather than counted as nothing; different outlet sets and thin
+      forecasts say so. Browser-checked with live data.
+- [x] **D4 Drill-through.** Every money-card line and the forecast card open
+      the report that explains them over the same period
+      (`/reports?tab&from&to`). Unknown tabs and bad dates fall back to the
+      default. Two keyboard-suite tests, which CI runs.
+- [x] Every report exports through the shared CSV / PDF / Word / Excel menu.
+- [x] "last handover <date>" on the unit tiles is the seed's real today, so
+      the visual suite now masks it like today's date. Before this, the
+      dashboard baselines would fail on any day other than the one they were
+      taken.
+- [ ] **D3 customisable dashboard and L1 report library**, designed together.

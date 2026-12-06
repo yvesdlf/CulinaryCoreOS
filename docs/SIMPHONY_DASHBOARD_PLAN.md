@@ -26,7 +26,7 @@ most are the queued P2 POS brief. See §4 of the comparison.
       *today vs same-day-last-week vs same-day-last-year, with variance %*.
       Reuse the period engine's `sameTimeLastYear`. New `overview_comparison`
       view or RPC; a `ComparisonTile` component; place on the dashboard.
-- [ ] **D2 Forecast tiles.** Net-sales pace (last 7 / next 7 days) from
+- [x] **D2 Forecast tiles.** *Shipped in #36: `sales_pace` (0142) and the dashboard card under the money card.* Net-sales pace (last 7 / next 7 days) from
       `daily_forecasts`, actual-vs-forecast overlaid, current trading period
       marked. Hand-rolled SVG like `trend-chart.tsx` (no new chart dep).
 - [ ] **D3 Customisable dashboard.** Role-default tile set + per-person
@@ -34,13 +34,13 @@ most are the queued P2 POS brief. See §4 of the comparison.
       own `member_access` section model. A `dashboard_tiles` registry +
       `member_dashboard` preference, gated so a tile a reader can't see never
       renders. This is the frame D1/D2 live in; design it before building them.
-- [ ] **D4 Drill-through.** Each tile links into the matching Reports tab with
+- [x] **D4 Drill-through.** *Shipped in #36: money-card lines and the forecast card open `/reports?tab&from&to`; the unit tiles keep their own links (requests, handover).* Each tile links into the matching Reports tab with
       the period pre-set — the "Run Daily Operations" pattern.
 
 ## P1 — Net-new reports (slot into the existing Reports page)
-- [ ] **R1 Sales Variance** — net sales for a date vs previous week vs previous
+- [x] **R1 Sales Variance** *Shipped in #36 (`sales_variance`, 0141; Variance tab).* — net sales for a date vs previous week vs previous
       year with variance. Native period-engine output; invoker-rights RPC.
-- [ ] **R2 Sales / Service by Weekday** — takings and covers by weekday and
+- [x] **R2 Sales / Service by Weekday** *Shipped in #36 (`sales_by_weekday`, 0141; Weekdays tab).* — takings and covers by weekday and
       daypart-where-available; "which days make money".
 - [x] **R3 Labour pack** *Mostly shipped as #32's Payroll and Productivity
       tabs* (hours and pay per person, gated on Pay). Not built: a live
@@ -48,7 +48,7 @@ most are the queued P2 POS brief. See §4 of the comparison.
       Original: — Clock-in status, Time-card summary (hours & pay by
       job code), Payroll summary, from rota/shifts/clock-ins/pay rates. Gated
       on Pay for the money columns.
-- [ ] **R4 Posting Calendar** — red/green calendar of which business dates have
+- [x] **R4 Posting Calendar** *Shipped in #36 (`posting_calendar`, 0141; Posted tab).* — red/green calendar of which business dates have
       posted takings/sales; a data-health view in the honest-caveats spirit.
 
 ## P2 — The library (reorganises, build last)

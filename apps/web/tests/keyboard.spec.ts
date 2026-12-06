@@ -204,3 +204,30 @@ test.describe("keyboard operability", () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 });
+
+test.describe("dashboard drill-through", () => {
+  test("a line of the money card opens its report over the same period", async ({ page }) => {
+    await page.goto("/");
+    await ready(page, "Dashboard");
+
+    // The card's own period, as it states it under the picker.
+    const stated = await page.getByText(/\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/).first().textContent();
+    const [, from, to] = /(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/.exec(stated ?? "") ?? [];
+    expect(from, "the money card states its period").toBeTruthy();
+
+    const line = page.getByRole("link", { name: "Labour cost" });
+    await line.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL(new RegExp(`/reports\\?tab=labour&from=${from}&to=${to}$`));
+    await expect(page.getByRole("tab", { name: "Labour", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#period-from")).toHaveValue(from);
+    await expect(page.locator("#period-to")).toHaveValue(to);
+  });
+
+  test("a link to an unknown tab or a bad period falls back, not over", async ({ page }) => {
+    await page.goto("/reports?tab=nonsense&from=2024-02-30x&to=2024-01-01");
+    await expect(page.getByRole("tab", { name: "Trend", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#period-from")).toHaveCount(0);
+  });
+});

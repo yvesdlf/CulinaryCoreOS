@@ -214,7 +214,7 @@ export function UnitTiles({ units }: { units: UnitOverview[] }) {
                 ) : u.lastHandoverStatus === "DRAFT" ? (
                   <li className="text-destructive">handover written, not published</li>
                 ) : (
-                  u.lastHandoverOn && <li>last handover {u.lastHandoverOn}</li>
+                  u.lastHandoverOn && <li data-testid="drifting-date">last handover {u.lastHandoverOn}</li>
                 )}
               </ul>
             </CardContent>
