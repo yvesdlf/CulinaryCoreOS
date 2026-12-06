@@ -36,6 +36,25 @@ function drifting(page: import("@playwright/test").Page) {
   return [page.locator("tbody"), page.getByTestId("todays-date")];
 }
 
+/*
+ * The browser's clock is held still. The dashboard leads with the money over
+ * a period it works out from today in the browser — the month in its title,
+ * the dates under it, and notes that come and go with the calendar ("not
+ * finished", "contains 9 weekend days and the year before 10"). Those notes
+ * change the height of the page, which no mask can absorb, so a baseline
+ * would match only in the month it was taken.
+ *
+ * Held on a day before any demo data, so the period it reads is always the
+ * same empty one. Data the server dates by its own clock is unaffected; the
+ * demo seed lays that out relative to the day it is built, so it renders the
+ * same whichever day that is.
+ */
+const FROZEN_NOW = new Date("2024-06-15T10:00:00+08:00");
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(FROZEN_NOW);
+});
+
 const SCREENS = [
   { name: "recipes-list", path: "/recipes", heading: "Recipes" },
   { name: "sub-recipes-list", path: "/sub-recipes", heading: "Sub Recipes" },
