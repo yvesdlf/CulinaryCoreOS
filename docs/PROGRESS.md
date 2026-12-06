@@ -2308,7 +2308,16 @@ waiting for an answer.
       100% margin.** *Half done (2026-11-22):* `seed_financials.sql` posts pay
       rates and clock-ins, so labour, payroll, productivity and labour against
       revenue are real. **Cost of goods is still empty**, on purpose: valuing
-      usage needs a per-stock-unit cost the demo has for 9 of 361 products. Found building the above. 250 takings over 70 dates, but
+      usage needs a per-stock-unit cost the demo has for 9 of 361 products.
+      *Re-checked 2026-12-06:* the unit is not the obstacle — for 3,360 of
+      3,402 theoretical-usage lines the usage unit is the unit
+      `nett_price_per_unit` is quoted in. Three things are: the menu mix
+      (Apr–Jun 2025) does not overlap the takings (Sep–Dec 2026); it is food
+      only, so the bar would stay uncosted; and every USAGE movement draws
+      stock down, so costing 70 days of usage against 80 receipts drives
+      every product negative on the inventory and stocktake screens. Doing
+      it properly means seeding matching purchases too, which moves the AP
+      and supplier reports. Its own piece. Found building the above. 250 takings over 70 dates, but
       zero clock-ins (no labour cost) and zero usage movements (no cost of
       goods) — `labour_cost_daily` and `cost_of_goods_daily` are empty, so
       `unit_profit_daily` shows revenue, no cost, and gross profit equal to
