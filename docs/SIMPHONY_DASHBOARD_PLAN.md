@@ -29,7 +29,7 @@ most are the queued P2 POS brief. See §4 of the comparison.
 - [x] **D2 Forecast tiles.** *Shipped in #36: `sales_pace` (0142) and the dashboard card under the money card.* Net-sales pace (last 7 / next 7 days) from
       `daily_forecasts`, actual-vs-forecast overlaid, current trading period
       marked. Hand-rolled SVG like `trend-chart.tsx` (no new chart dep).
-- [ ] **D3 Customisable dashboard.** Role-default tile set + per-person
+- [x] **D3 Customisable dashboard.** *Shipped: `screen_layouts` (0143), role default or personal layout, Customise on the dashboard.* Role-default tile set + per-person
       override and ordering, mirroring Simphony's Role/Person model and CCOS's
       own `member_access` section model. A `dashboard_tiles` registry +
       `member_dashboard` preference, gated so a tile a reader can't see never
@@ -52,7 +52,7 @@ most are the queued P2 POS brief. See §4 of the comparison.
       posted takings/sales; a data-health view in the honest-caveats spirit.
 
 ## P2 — The library (reorganises, build last)
-- [ ] **L1 Report library** — lift the 14 hardcoded Reports tabs into a
+- [x] **L1 Report library** *Shipped: search, categories, My reports pins with role curation, on the same `screen_layouts`.* — lift the 14 hardcoded Reports tabs into a
       searchable, categorised list with per-role curation and personal
       favourites; "My Reports" = the subset a role/user has added. Same
       Role/Person shape as D3, so share it.
