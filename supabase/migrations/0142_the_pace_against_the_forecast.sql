@@ -61,7 +61,7 @@ begin
   ),
   fc as (
     select f.forecast_for, sum(f.net_sales) as net,
-           count(*)::integer as n,
+           count(distinct f.business_unit_id)::integer as n,
            bool_or(coalesce(f.samples_used, 0) < 3) as thin
       from public.sales_forecasts f
      where f.org_id = org

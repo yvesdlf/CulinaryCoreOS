@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from "react";
 import { TriangleAlert } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { fetchSalesPace, type PaceDay } from "@/data/forecast";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
@@ -74,7 +75,15 @@ export function SalesPace({ maySeeMoney }: { maySeeMoney: boolean }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Sales against the forecast</CardTitle>
+        <CardTitle className="text-sm">
+          {/* D4: the day-by-day detail behind the bars, over the same days. */}
+          <Link
+            to={`/reports?tab=posting&from=${days[0]?.onDate ?? today}&to=${days[days.length - 1]?.onDate ?? today}`}
+            className="underline-offset-4 hover:underline"
+          >
+            Sales against the forecast
+          </Link>
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {nothing ? (

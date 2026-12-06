@@ -33,7 +33,9 @@ import { ready, setTheme, openFirstRow } from "./helpers";
 
 /** Everything in a shot that changes without the code changing. */
 function drifting(page: import("@playwright/test").Page) {
-  return [page.locator("tbody"), page.getByTestId("todays-date")];
+  // "last handover <date>" on the unit tiles is the seed's real today, which
+  // the frozen browser clock does not reach.
+  return [page.locator("tbody"), page.getByTestId("todays-date"), page.getByTestId("drifting-date")];
 }
 
 /*

@@ -34,7 +34,7 @@ most are the queued P2 POS brief. See §4 of the comparison.
       own `member_access` section model. A `dashboard_tiles` registry +
       `member_dashboard` preference, gated so a tile a reader can't see never
       renders. This is the frame D1/D2 live in; design it before building them.
-- [x] **D4 Drill-through.** *Shipped in #36: money-card rows open `/reports?tab&from&to`.* Each tile links into the matching Reports tab with
+- [x] **D4 Drill-through.** *Shipped in #36: money-card lines and the forecast card open `/reports?tab&from&to`; the unit tiles keep their own links (requests, handover).* Each tile links into the matching Reports tab with
       the period pre-set — the "Run Daily Operations" pattern.
 
 ## P1 — Net-new reports (slot into the existing Reports page)
