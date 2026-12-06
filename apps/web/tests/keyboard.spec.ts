@@ -231,3 +231,63 @@ test.describe("dashboard drill-through", () => {
     await expect(page.locator("#period-from")).toHaveCount(0);
   });
 });
+
+test.describe("what each person sees first", () => {
+  test("a dashboard section can be hidden for yourself and brought back", async ({ page }) => {
+    await page.goto("/");
+    await ready(page, "Dashboard");
+    await expect(page.getByText("Ingredients in your catalogue")).toBeVisible();
+
+    try {
+      await page.getByRole("button", { name: "Customise" }).click();
+      await page.getByRole("checkbox", { name: "Show Products, recipes and preparations" }).uncheck();
+      await page.getByRole("button", { name: "Save for me" }).click();
+      await expect(page.getByRole("status")).toHaveText("Saved for you.");
+
+      await page.reload();
+      await ready(page, "Dashboard");
+      await expect(page.getByText(/sections, in your layout/)).toBeVisible();
+      await expect(page.getByText("Ingredients in your catalogue")).toHaveCount(0);
+    } finally {
+      await page.goto("/");
+      await ready(page, "Dashboard");
+      await page.getByRole("button", { name: "Customise" }).click();
+      await page.getByRole("button", { name: "Use the default" }).click();
+      await expect(page.getByRole("status")).toHaveText("Back to the default.");
+    }
+    await page.reload();
+    await ready(page, "Dashboard");
+    await expect(page.getByText("Ingredients in your catalogue")).toBeVisible();
+  });
+
+  test("the report library finds, pins and narrows", async ({ page }) => {
+    await page.goto("/reports");
+    await ready(page, "Reports");
+
+    await page.getByRole("searchbox", { name: "Find a report" }).fill("busiest");
+    await expect(page.getByRole("tab")).toHaveCount(1);
+    await expect(page.getByRole("tab", { name: "Weekdays" })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Find a report" }).fill("");
+
+    await page.getByRole("button", { name: "All reports" }).click();
+    const library = page.getByRole("navigation", { name: "All reports" });
+    await expect(library.getByRole("heading", { name: "Compliance" })).toBeVisible();
+    await library.getByRole("button", { name: "Owed" }).click();
+    await expect(page.getByRole("tab", { name: "Owed" })).toHaveAttribute("aria-selected", "true");
+
+    try {
+      await page.getByRole("button", { name: "Pin to My reports" }).click();
+      await expect(page.getByRole("button", { name: "Unpin from My reports" })).toBeVisible();
+      await page.reload();
+      await ready(page, "Reports");
+      // Pinned: the pins and the open report, not all twenty.
+      await expect(page.getByRole("tab", { name: "Owed" })).toBeVisible();
+      await expect(page.getByRole("tab")).toHaveCount(2); // Owed + Trend (open)
+    } finally {
+      await page.getByRole("tab", { name: "Owed" }).click();
+      await page.getByRole("button", { name: "Unpin from My reports" }).click();
+      await expect(page.getByRole("button", { name: "Pin to My reports" })).toBeVisible();
+    }
+    await expect(page.getByRole("tab", { name: "Hygiene" })).toBeVisible();
+  });
+});

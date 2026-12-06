@@ -2347,4 +2347,10 @@ waiting for an answer.
       the visual suite now masks it like today's date. Before this, the
       dashboard baselines would fail on any day other than the one they were
       taken.
-- [ ] **D3 customisable dashboard and L1 report library**, designed together.
+- [x] **D3 customisable dashboard and L1 report library**, built together on
+      one table, `screen_layouts` (0143, test 82, 13 checks, mutation-tested):
+      a role's default (written by whoever may write Admin) or a person's own;
+      nobody reads another's; a layout never grants anything, since every tile
+      and report keeps its own gate. Dashboard: Customise, Save for me, Use
+      the default, Save as a role's default. Reports: find, browse by
+      category, pin to My reports, arrange. Keyboard-suite tests for both.
