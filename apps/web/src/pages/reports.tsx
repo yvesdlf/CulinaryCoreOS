@@ -36,7 +36,7 @@ import {
   BarChart3, Printer, TriangleAlert, Wallet, Users, Boxes, Wine,
   ShieldCheck, LineChart, FileSearch, ChefHat, Wrench, BedDouble, Scale,
   DoorOpen, ClipboardList, Receipt, Gauge, Store, CalendarDays, CalendarCheck,
-  ArrowLeftRight,
+  ArrowLeftRight, Star, Library, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -47,8 +47,13 @@ import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { StatusChip } from "@/components/shared/status-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LayoutEditor } from "@/components/shared/layout-editor";
+import { REPORTS, REPORT_KEYS, applyLayout, searchReports } from "@/engine/screen-layout";
+import { fetchMyLayout, saveMyLayout, type SavedLayout } from "@/data/layouts";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -148,8 +153,26 @@ export function ReportsPage() {
    */
   const [tab, setTab] = useState(() => {
     const t = params.get("tab");
-    return t && REPORT_TABS.has(t) ? t : "trend";
+    return t && REPORT_KEYS.has(t) ? t : "trend";
   });
+
+  // L1: the library. "My reports" are the reader's own pins, else their
+  // role's curation (0143); a search narrows the tabs to what matches.
+  const [query, setQuery] = useState("");
+  const [pinnedLayout, setPinnedLayout] = useState<SavedLayout | null>(null);
+  const reloadPinned = useCallback(() => {
+    if (!isSupabaseConfigured) return;
+    fetchMyLayout("REPORTS").then(setPinnedLayout).catch(() => setPinnedLayout(null));
+  }, []);
+  useEffect(reloadPinned, [reloadPinned]);
+  const pinned = applyLayout(REPORTS, pinnedLayout?.items ?? []);
+  const pinnedFrom = pinnedLayout?.source ?? null;
+  const visibleTabs = useMemo(() => {
+    if (query.trim()) return searchReports(query).map((r) => r.key);
+    if (pinned.length === 0) return REPORTS.map((r) => r.key);
+    // The pins, and whichever report is open if it is not one of them.
+    return pinned.includes(tab) ? pinned : [...pinned, tab];
+  }, [query, pinned, tab]);
 
   const printedOn = useNow();
   const venue = useAuthStore((s) => s.activeOrg);
@@ -339,28 +362,22 @@ export function ReportsPage() {
       {loading ? (
         <p className="mt-6 text-sm text-muted-foreground">Loading…</p>
       ) : (
-      <Tabs value={tab} onValueChange={setTab} className="mt-6">
-        <TabsList className="print:hidden">
-          <TabsTrigger value="trend"><LineChart className="size-4" />Trend</TabsTrigger>
-          <TabsTrigger value="profit"><BarChart3 className="size-4" />Profit</TabsTrigger>
-          <TabsTrigger value="sales"><Store className="size-4" />Sales</TabsTrigger>
-          <TabsTrigger value="variance"><ArrowLeftRight className="size-4" />Variance</TabsTrigger>
-          <TabsTrigger value="weekdays"><CalendarDays className="size-4" />Weekdays</TabsTrigger>
-          <TabsTrigger value="posting"><CalendarCheck className="size-4" />Posted</TabsTrigger>
-          <TabsTrigger value="labour"><Users className="size-4" />Labour</TabsTrigger>
-          <TabsTrigger value="payroll"><Receipt className="size-4" />Payroll</TabsTrigger>
-          <TabsTrigger value="productivity"><Gauge className="size-4" />Productivity</TabsTrigger>
-          <TabsTrigger value="goods"><Boxes className="size-4" />Cost of goods</TabsTrigger>
-          <TabsTrigger value="payables"><Wallet className="size-4" />Owed</TabsTrigger>
-          <TabsTrigger value="pour"><Wine className="size-4" />Pour cost</TabsTrigger>
-          <TabsTrigger value="hygiene"><ShieldCheck className="size-4" />Hygiene</TabsTrigger>
-          <TabsTrigger value="traceability"><FileSearch className="size-4" />Traceability</TabsTrigger>
-          <TabsTrigger value="production"><ChefHat className="size-4" />Production</TabsTrigger>
-          <TabsTrigger value="maintenance"><Wrench className="size-4" />Maintenance</TabsTrigger>
-          <TabsTrigger value="housekeeping"><BedDouble className="size-4" />Housekeeping</TabsTrigger>
-          <TabsTrigger value="hr"><Scale className="size-4" />HR cases</TabsTrigger>
-          <TabsTrigger value="requests"><DoorOpen className="size-4" />Requests</TabsTrigger>
-          <TabsTrigger value="handover"><ClipboardList className="size-4" />Handover</TabsTrigger>
+      <>
+      <ReportLibraryBar
+        tab={tab} setTab={setTab} query={query} setQuery={setQuery}
+        pinned={pinned} source={pinnedFrom} reload={reloadPinned}
+      />
+      <Tabs value={tab} onValueChange={setTab} className="mt-3">
+        <TabsList className="h-auto flex-wrap print:hidden">
+          {visibleTabs.map((k) => {
+            const Icon = REPORT_ICONS[k];
+            return (
+              <TabsTrigger key={k} value={k}>
+                {Icon && <Icon className="size-4" />}
+                {REPORTS.find((r) => r.key === k)?.title ?? k}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
 
         <TabsContent value="trend" className="mt-4 space-y-4">
@@ -1854,6 +1871,7 @@ export function ReportsPage() {
           )}
         </TabsContent>
       </Tabs>
+      </>
       )}
     </div>
   );
@@ -2031,13 +2049,6 @@ function ReportHead({ blurb, empty, build }: {
   );
 }
 
-/** The tabs a link may open; anything else falls back to Trend. */
-const REPORT_TABS = new Set([
-  "trend", "profit", "sales", "variance", "weekdays", "posting", "labour",
-  "payroll", "productivity", "goods", "payables", "pour", "hygiene",
-  "traceability", "production", "maintenance", "housekeeping", "hr",
-  "requests", "handover",
-]);
 
 /** A from/to pair from a link, if both are real dates in order. */
 function linkedPeriod(from: string | null, to: string | null): PeriodChoice | null {
@@ -2045,4 +2056,118 @@ function linkedPeriod(from: string | null, to: string | null): PeriodChoice | nu
   if (!from || !to || !iso.test(from) || !iso.test(to) || from > to) return null;
   if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return null;
   return { mode: "CUSTOM", from, to };
+}
+
+const REPORT_ICONS: Record<string, LucideIcon> = {
+  trend: LineChart,
+  profit: BarChart3,
+  sales: Store,
+  variance: ArrowLeftRight,
+  weekdays: CalendarDays,
+  posting: CalendarCheck,
+  labour: Users,
+  payroll: Receipt,
+  productivity: Gauge,
+  goods: Boxes,
+  payables: Wallet,
+  pour: Wine,
+  hygiene: ShieldCheck,
+  traceability: FileSearch,
+  production: ChefHat,
+  maintenance: Wrench,
+  housekeeping: BedDouble,
+  hr: Scale,
+  requests: DoorOpen,
+  handover: ClipboardList,
+};
+
+/**
+ * The library above the tabs: find a report, pin it to "My reports", and
+ * open the whole list by category. Pins are a preference (0143); every
+ * report keeps its own gate whether or not it is pinned.
+ */
+function ReportLibraryBar({
+  tab, setTab, query, setQuery, pinned, source, reload,
+}: {
+  tab: string;
+  setTab: (t: string) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  pinned: string[];
+  source: "PERSON" | "ROLE" | null;
+  reload: () => void;
+}) {
+  const [browsing, setBrowsing] = useState(false);
+  const [arranging, setArranging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isPinned = pinned.includes(tab);
+  const categories = [...new Set(REPORTS.map((r) => r.category ?? "Other"))];
+
+  const togglePin = async (key: string) => {
+    setError(null);
+    const next = pinned.includes(key) ? pinned.filter((k) => k !== key) : [...pinned, key];
+    try {
+      await saveMyLayout("REPORTS", next);
+      reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The pin could not be saved.");
+    }
+  };
+
+  return (
+    <div className="mt-6 space-y-3 print:hidden">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="search" placeholder="Find a report" aria-label="Find a report"
+          className="w-56" value={query} onChange={(e) => setQuery(e.target.value)}
+        />
+        <Button size="sm" variant="ghost" aria-pressed={isPinned} onClick={() => togglePin(tab)}>
+          <Star className={isPinned ? "fill-current" : undefined} aria-hidden="true" />
+          {isPinned ? "Unpin from My reports" : "Pin to My reports"}
+        </Button>
+        <Button size="sm" variant="ghost" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+          <Library aria-hidden="true" />
+          All reports
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setArranging(!arranging)}>
+          Arrange My reports
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          {pinned.length === 0
+            ? "Nothing pinned: every report is shown."
+            : `My reports: ${pinned.length}, ${source === "ROLE" ? "your role's choice" : "your own"}.`}
+        </span>
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {arranging && (
+        <LayoutEditor
+          surface="REPORTS" registry={REPORTS} current={pinned}
+          title="My reports, in order"
+          onSaved={reload} onClose={() => setArranging(false)}
+        />
+      )}
+      {browsing && (
+        <nav aria-label="All reports" className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {categories.map((c) => (
+            <div key={c}>
+              <h3 className="mb-1 text-xs font-medium uppercase text-muted-foreground">{c}</h3>
+              <ul className="space-y-1">
+                {REPORTS.filter((r) => (r.category ?? "Other") === c).map((r) => (
+                  <li key={r.key} className="flex items-center gap-1">
+                    <button
+                      type="button" className="text-left text-sm underline-offset-4 hover:underline"
+                      onClick={() => { setTab(r.key); setQuery(""); setBrowsing(false); }}
+                    >
+                      {r.title}
+                    </button>
+                    {pinned.includes(r.key) && <Star className="size-3 fill-current" aria-label="pinned" />}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
 }
