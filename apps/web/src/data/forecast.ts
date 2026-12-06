@@ -154,3 +154,30 @@ export async function recordActual(
     .eq("id", id);
   if (error) fail("recordActual", error);
 }
+
+// ── Sales pace (0142) ───────────────────────────────────────────────────────
+// Fifteen days around a date: what was posted beside what was forecast, with
+// how many outlets each side covers so a partial comparison says it is one.
+export interface PaceDay {
+  onDate: string;
+  actualNet: number | null;
+  forecastNet: number | null;
+  outletsActual: number;
+  outletsForecast: number;
+  thinEvidence: boolean;
+  isFuture: boolean;
+}
+
+export async function fetchSalesPace(on: string): Promise<PaceDay[]> {
+  const { data, error } = await requireSupabase().rpc("sales_pace", { p_on: on });
+  if (error) fail("fetchSalesPace", error);
+  return (data ?? []).map((r: any) => ({
+    onDate: String(r.on_date),
+    actualNet: num(r.actual_net),
+    forecastNet: num(r.forecast_net),
+    outletsActual: Number(r.outlets_actual ?? 0),
+    outletsForecast: Number(r.outlets_forecast ?? 0),
+    thinEvidence: Boolean(r.thin_evidence),
+    isFuture: Boolean(r.is_future),
+  }));
+}

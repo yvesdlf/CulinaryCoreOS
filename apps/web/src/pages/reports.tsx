@@ -30,6 +30,7 @@
 // not survive the export is a caveat that was never really attached.
 // ---------------------------------------------------------------------------
 
+import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3, Printer, TriangleAlert, Wallet, Users, Boxes, Wine,
@@ -102,8 +103,13 @@ export function ReportsPage() {
    * sees is comparable rather than a month nine days old.
    */
   const today = venueToday();
+  // A drill-through from the dashboard (D4) arrives as ?tab=…&from=…&to=…:
+  // the report that explains a line, over the period the line was for. Read
+  // once, as the starting state; the page is the reader's from then on.
+  const [params] = useSearchParams();
+  const linked = linkedPeriod(params.get("from"), params.get("to"));
   const [choice, setChoice] = useState<PeriodChoice>(
-    { mode: "PRESET", kind: "MONTH", offset: -1 });
+    linked ?? { mode: "PRESET", kind: "MONTH", offset: -1 });
   const [comparing, setComparing] = useState(false);
   const period = useMemo(() => resolvePeriod(choice, today), [choice, today]);
   const from = period.from;
@@ -140,7 +146,10 @@ export function ReportsPage() {
    * correctly; it would print under the heading "Reports", which is the
    * heading of all seven.
    */
-  const [tab, setTab] = useState("trend");
+  const [tab, setTab] = useState(() => {
+    const t = params.get("tab");
+    return t && REPORT_TABS.has(t) ? t : "trend";
+  });
 
   const printedOn = useNow();
   const venue = useAuthStore((s) => s.activeOrg);
@@ -2020,4 +2029,20 @@ function ReportHead({ blurb, empty, build }: {
       )}
     </>
   );
+}
+
+/** The tabs a link may open; anything else falls back to Trend. */
+const REPORT_TABS = new Set([
+  "trend", "profit", "sales", "variance", "weekdays", "posting", "labour",
+  "payroll", "productivity", "goods", "payables", "pour", "hygiene",
+  "traceability", "production", "maintenance", "housekeeping", "hr",
+  "requests", "handover",
+]);
+
+/** A from/to pair from a link, if both are real dates in order. */
+function linkedPeriod(from: string | null, to: string | null): PeriodChoice | null {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!from || !to || !iso.test(from) || !iso.test(to) || from > to) return null;
+  if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return null;
+  return { mode: "CUSTOM", from, to };
 }

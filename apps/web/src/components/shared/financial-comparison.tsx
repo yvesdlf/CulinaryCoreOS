@@ -25,6 +25,7 @@ import {
   fetchFinancialSummary,
   type FinancialSummaryRow,
 } from "@/data/reports";
+import { Link } from "react-router-dom";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { useToday } from "@/lib/today";
 import {
@@ -105,15 +106,17 @@ export function FinancialComparison({ maySeeMoney }: { maySeeMoney: boolean }) {
     render: (r: FinancialSummaryRow | null) => ReactNode;
     value: (r: FinancialSummaryRow | null) => number | null;
     goodWhenUp?: boolean;
+    /** The report that explains this line — the drill-through (D4). */
+    tab: string;
   }[] = [
-    { label: "Net revenue", render: (r) => money(r?.netRevenue), value: (r) => r?.netRevenue ?? null },
-    { label: "Covers", render: (r) => r ? <span className="tabular-nums">{r.covers}</span> : money(null), value: (r) => r?.covers ?? null },
-    { label: "Average spend", render: (r) => money(r?.avgSpend), value: (r) => r?.avgSpend ?? null },
-    { label: "Gross profit", render: (r) => money(r?.grossProfit), value: (r) => r?.grossProfit ?? null },
-    { label: "Gross profit %", render: (r) => pct(r?.grossProfitPercent), value: (r) => r?.grossProfitPercent ?? null },
-    { label: "Cost of goods", render: (r) => money(r?.goodsCost), value: (r) => r?.goodsCost ?? null, goodWhenUp: false },
-    { label: "Labour cost", render: (r) => money(r?.labourCost), value: (r) => r?.labourCost ?? null, goodWhenUp: false },
-    { label: "Labour %", render: (r) => pct(r?.labourPercent), value: (r) => r?.labourPercent ?? null, goodWhenUp: false },
+    { label: "Net revenue", render: (r) => money(r?.netRevenue), value: (r) => r?.netRevenue ?? null , tab: "sales" },
+    { label: "Covers", render: (r) => r ? <span className="tabular-nums">{r.covers}</span> : money(null), value: (r) => r?.covers ?? null , tab: "sales" },
+    { label: "Average spend", render: (r) => money(r?.avgSpend), value: (r) => r?.avgSpend ?? null , tab: "sales" },
+    { label: "Gross profit", render: (r) => money(r?.grossProfit), value: (r) => r?.grossProfit ?? null , tab: "profit" },
+    { label: "Gross profit %", render: (r) => pct(r?.grossProfitPercent), value: (r) => r?.grossProfitPercent ?? null , tab: "profit" },
+    { label: "Cost of goods", render: (r) => money(r?.goodsCost), value: (r) => r?.goodsCost ?? null, goodWhenUp: false , tab: "goods" },
+    { label: "Labour cost", render: (r) => money(r?.labourCost), value: (r) => r?.labourCost ?? null, goodWhenUp: false , tab: "labour" },
+    { label: "Labour %", render: (r) => pct(r?.labourPercent), value: (r) => r?.labourPercent ?? null, goodWhenUp: false , tab: "labour" },
   ];
 
   const caveats: string[] = [];
@@ -148,7 +151,14 @@ export function FinancialComparison({ maySeeMoney }: { maySeeMoney: boolean }) {
           <TableBody>
             {rows.map((row) => (
               <TableRow key={row.label}>
-                <TableCell className="font-medium">{row.label}</TableCell>
+                <TableCell className="font-medium">
+                  <Link
+                    to={`/reports?tab=${row.tab}&from=${ranges.current.from}&to=${ranges.current.to}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {row.label}
+                  </Link>
+                </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {loading ? "…" : row.render(c)}
                 </TableCell>
