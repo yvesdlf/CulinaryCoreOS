@@ -32,9 +32,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BarChart3, Download, Printer, TriangleAlert, Wallet, Users, Boxes, Wine,
+  BarChart3, Printer, TriangleAlert, Wallet, Users, Boxes, Wine,
   ShieldCheck, LineChart, FileSearch, ChefHat, Wrench, BedDouble, Scale,
-  DoorOpen, ClipboardList, Receipt, Gauge, Store,
+  DoorOpen, ClipboardList, Receipt, Gauge, Store, CalendarDays, CalendarCheck,
+  ArrowLeftRight,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -50,11 +51,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { toCsv, downloadCsv } from "@/lib/csv";
 import {
   PeriodPicker, resolvePeriod, type PeriodChoice,
 } from "@/components/reports/period-picker";
 import { ExportMenu } from "@/components/reports/export-menu";
+import type { ReportSheet } from "@/lib/report-export";
 import { venueToday, useNow } from "@/lib/today";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -74,6 +75,9 @@ import {
   fetchPayroll, type PayrollRow,
   fetchProductivity, type ProductivityRow,
   fetchSalesByChannel, type SalesChannelRow,
+  fetchSalesVariance, type SalesVarianceRow,
+  fetchSalesByWeekday, type WeekdayRow,
+  fetchPostingCalendar, type PostingDay, type PostingStatus,
 } from "@/data/reports";
 import { TrendChart, type TrendPoint } from "@/components/shared/trend-chart";
 
@@ -110,6 +114,12 @@ export function ReportsPage() {
   const [payroll, setPayroll] = useState<PayrollRow[]>([]);
   const [productivity, setProductivity] = useState<ProductivityRow[]>([]);
   const [sales, setSales] = useState<SalesChannelRow[]>([]);
+  const [variance, setVariance] = useState<SalesVarianceRow[]>([]);
+  const [weekdays, setWeekdays] = useState<WeekdayRow[]>([]);
+  const [posting, setPosting] = useState<PostingDay[]>([]);
+  // A day's variance is the period's last day, or today if the period
+  // runs on past it: there is nothing to compare for a day not yet traded.
+  const varianceOn = to > today ? today : to;
   const [goods, setGoods] = useState<GoodsRow[]>([]);
   const [payables, setPayables] = useState<PayableRow[]>([]);
   const [pour, setPour] = useState<PourCostRow[]>([]);
@@ -144,7 +154,7 @@ export function ReportsPage() {
        * and an empty labour one — not a blank page because one of six reads
        * was refused.
        */
-      const [p, l, g, a, pc, h, tr, lt, pr, mt, hk, hc, rq, hv, pay, prod, sl] = await Promise.all([
+      const [p, l, g, a, pc, h, tr, lt, pr, mt, hk, hc, rq, hv, pay, prod, sl, vr, wd, pst] = await Promise.all([
         fetchUnitProfit(from, to).catch(() => []),
         fetchLabourAgainstRevenue(from, to).catch(() => []),
         fetchCostOfGoods(from, to).catch(() => []),
@@ -179,10 +189,15 @@ export function ReportsPage() {
         // Sales by channel: where the takings came from, REVENUE-gated like
         // the trend and profit reports.
         fetchSalesByChannel(from, to).catch(() => []),
+        // Variance, weekdays and the posting calendar read revenue_daily too,
+        // so they are REVENUE-gated the same way.
+        fetchSalesVariance(varianceOn).catch(() => []),
+        fetchSalesByWeekday(from, to).catch(() => []),
+        fetchPostingCalendar(from, to).catch(() => []),
       ]);
       setProfit(p); setLabour(l); setGoods(g); setPayroll(pay);
       setProductivity(prod);
-      setSales(sl);
+      setSales(sl); setVariance(vr); setWeekdays(wd); setPosting(pst);
       setPayables(a); setPour(pc); setHygiene(h); setTrend(tr); setLots(lt);
       setProduction(pr); setMaintenance(mt); setHousekeeping(hk);
       setHrCases(hc); setFrontDoor(rq); setHandover(hv);
@@ -191,7 +206,7 @@ export function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [from, to, grain]);
+  }, [from, to, grain, varianceOn]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -208,8 +223,25 @@ export function ReportsPage() {
     [hygiene],
   );
 
-  function exportCsv(name: string, headers: string[], rows: (string | number)[][]) {
-    downloadCsv(`${name}-${from}-to-${to}.csv`, toCsv(headers, rows));
+  /**
+   * A tab's table as a report sheet, so it downloads as CSV, Excel or Word or
+   * prints to PDF with the venue, the period and its caveats on it — the same
+   * four ways the traceability and department reports already go out. A
+   * column is numeric when any row puts a number in it.
+   */
+  function sheetOf(slug: string, headers: string[], rows: (string | number)[][]): ReportSheet {
+    const title = slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, " ");
+    return {
+      title,
+      venue: venue?.name ?? "This venue",
+      period: period.label,
+      printedOn: printedOn.toISOString().slice(0, 10),
+      caveats: [],
+      columns: headers.map((label, i) => ({
+        label, numeric: rows.some((r) => typeof r[i] === "number"),
+      })),
+      rows,
+    };
   }
 
   return (
@@ -303,6 +335,9 @@ export function ReportsPage() {
           <TabsTrigger value="trend"><LineChart className="size-4" />Trend</TabsTrigger>
           <TabsTrigger value="profit"><BarChart3 className="size-4" />Profit</TabsTrigger>
           <TabsTrigger value="sales"><Store className="size-4" />Sales</TabsTrigger>
+          <TabsTrigger value="variance"><ArrowLeftRight className="size-4" />Variance</TabsTrigger>
+          <TabsTrigger value="weekdays"><CalendarDays className="size-4" />Weekdays</TabsTrigger>
+          <TabsTrigger value="posting"><CalendarCheck className="size-4" />Posted</TabsTrigger>
           <TabsTrigger value="labour"><Users className="size-4" />Labour</TabsTrigger>
           <TabsTrigger value="payroll"><Receipt className="size-4" />Payroll</TabsTrigger>
           <TabsTrigger value="productivity"><Gauge className="size-4" />Productivity</TabsTrigger>
@@ -387,7 +422,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="Revenue less labour, goods and waste, per outlet per day. Stock with no unit on it is excluded rather than spread."
             empty={profit.length === 0}
-            onExport={() => exportCsv("profit-by-unit",
+            build={() => sheetOf("profit-by-unit",
               ["date","unit","net revenue","covers","labour","goods","waste",
                "gross profit","gross profit %","unattributed goods cost"],
               profit.map((r) => [r.onDate, r.unitName ?? "", r.revenueNet ?? "",
@@ -428,7 +463,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="Hours and their cost against what the outlet took. The rate is the one in force on the day worked, not today's."
             empty={labour.length === 0}
-            onExport={() => exportCsv("labour-against-revenue",
+            build={() => sheetOf("labour-against-revenue",
               ["date","unit","net revenue","covers","hours","labour cost","labour % of net"],
               labour.map((r) => [r.onDate, r.unitName ?? "", r.net ?? "",
                 r.covers ?? "", r.hours ?? "", r.labourCost ?? "",
@@ -463,7 +498,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="What each person's time cost over the period, one line per person per outlet. The effective hourly is the cost divided by the hours worked, not a rate read off one day — so a mid-period raise shows up as a blended figure. You see the outlets whose Pay you hold."
             empty={payroll.length === 0}
-            onExport={() => exportCsv("payroll",
+            build={() => sheetOf("payroll",
               ["employee","number","role","outlet","basis","days worked","hours",
                "labour cost","effective hourly","open punches","hours corrected"],
               payroll.map((r) => [r.employeeName ?? "", r.employeeNumber ?? "",
@@ -519,7 +554,7 @@ export function ReportsPage() {
           <ReportHead
             blurb={'What an hour of labour earned, per outlet. Takings are recorded per outlet, not per server, so there is no true "sales per person" — this is the honest version: revenue and covers per labour hour, and how many rupiah of sales each rupiah of wages brought in. Per-hour is blank where no hours were worked.'}
             empty={productivity.length === 0}
-            onExport={() => exportCsv("labour-productivity",
+            build={() => sheetOf("labour-productivity",
               ["outlet","net revenue","covers","labour hours","labour cost",
                "people","revenue per hour","covers per hour","sales per wage-rupiah"],
               productivity.map((r) => [r.unitName ?? "", r.netRevenue, r.covers,
@@ -564,7 +599,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="Where the takings came from, by channel. Gross is what guests paid; commission is what a delivery platform kept; net is what the venue kept. The share is of net, so a delivery line that looks large at gross reads honestly after its cut. Average spend is net over covers."
             empty={sales.length === 0}
-            onExport={() => exportCsv("sales-by-channel",
+            build={() => sheetOf("sales-by-channel",
               ["channel","kind","gross","commission","commission %","net","covers",
                "avg spend","share of net %"],
               sales.map((r) => [r.channelName ?? "", r.channelKind ?? "", r.gross,
@@ -608,11 +643,100 @@ export function ReportsPage() {
           )}
         </TabsContent>
 
+        <TabsContent value="variance" className="mt-4 space-y-3">
+          <ReportHead
+            blurb={`How ${varianceOn} did, per outlet, against the same weekday a week before and the same weekday 52 weeks before — a Saturday against a Saturday. Against a day with no takings there is no percentage.`}
+            empty={variance.length === 0}
+            build={() => sheetOf("sales-variance",
+              ["outlet","net","covers","net week before","vs week %","net year before","vs year %"],
+              variance.map((r) => [r.unitName ?? "", r.net ?? "", r.covers ?? "",
+                r.netWeekBefore ?? "", r.vsWeekPercent ?? "", r.netYearBefore ?? "",
+                r.vsYearPercent ?? ""]))}
+          />
+          {variance.length > 0 && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Outlet</TableHead>
+                <TableHead className="text-right">{varianceOn}</TableHead>
+                <TableHead className="text-right">Week before</TableHead>
+                <TableHead className="text-right">vs week</TableHead>
+                <TableHead className="text-right">Year before</TableHead>
+                <TableHead className="text-right">vs year</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {variance.map((r, i) => (
+                  <TableRow key={r.unitCode ?? r.unitName ?? i}>
+                    <TableCell className="font-medium">{r.unitName ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.net)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.netWeekBefore)}</TableCell>
+                    <TableCell className="text-right tabular-nums"><Pct v={r.vsWeekPercent} /></TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.netYearBefore)}</TableCell>
+                    <TableCell className="text-right tabular-nums"><Pct v={r.vsYearPercent} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="weekdays" className="mt-4 space-y-3">
+          <ReportHead
+            blurb="Which days make money. Averages are over the days that traded, so a closed Monday is not counted as a Monday that took nothing; the calendar count says how many there were."
+            empty={weekdays.every((r) => r.tradingDays === 0)}
+            build={() => sheetOf("sales-by-weekday",
+              ["weekday","calendar days","trading days","net","covers",
+               "avg net per trading day","avg spend","share of net %"],
+              weekdays.map((r) => [r.weekdayName, r.calendarDays, r.tradingDays, r.net,
+                r.covers, r.avgNetPerTradingDay ?? "", r.avgSpend ?? "", r.shareOfNet ?? ""]))}
+          />
+          {weekdays.some((r) => r.tradingDays > 0) && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead className="text-right">Traded</TableHead>
+                <TableHead className="text-right">Net</TableHead>
+                <TableHead className="text-right">Per trading day</TableHead>
+                <TableHead className="text-right">Covers</TableHead>
+                <TableHead className="text-right">Avg spend</TableHead>
+                <TableHead className="text-right">Share</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {weekdays.map((r) => (
+                  <TableRow key={r.weekday}>
+                    <TableCell className="font-medium">{r.weekdayName}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.tradingDays} <span className="text-xs text-muted-foreground">of {r.calendarDays}</span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.net)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.avgNetPerTradingDay)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.covers}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.avgSpend)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.shareOfNet === null ? "—" : `${r.shareOfNet.toFixed(1)}%`}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="posting" className="mt-4 space-y-3">
+          <ReportHead
+            blurb="Which business dates had their takings posted — by every outlet that posts in this period, by some, or by none. A gap here is a gap in every sales and profit figure for that day, so read this before trusting a total."
+            empty={posting.length === 0 || posting.every((d) => d.status === "NO_OUTLETS" || d.status === "FUTURE")}
+            build={() => sheetOf("posting-calendar",
+              ["date","status","outlets posted","outlets expected","net"],
+              posting.map((d) => [d.onDate, d.status, d.outletsPosted, d.outletsExpected, d.net ?? ""]))}
+          />
+          {posting.length > 0 && <PostingGrid days={posting} />}
+        </TabsContent>
+
         <TabsContent value="goods" className="mt-4 space-y-3">
           <ReportHead
             blurb="What left the store, and what was thrown away. Kept apart: waste is a decision and usage is not."
             empty={goods.length === 0}
-            onExport={() => exportCsv("cost-of-goods",
+            build={() => sheetOf("cost-of-goods",
               ["date","used","wasted","total","movements with no cost"],
               goods.map((r) => [r.onDate, r.usedCost ?? "", r.wastedCost ?? "",
                 r.totalCost ?? "", r.movementsWithNoCost]))}
@@ -649,7 +773,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="What each supplier is owed, credits netted off. Invoices in argument are counted separately: a balance of zero means less when three are stuck."
             empty={payables.length === 0}
-            onExport={() => exportCsv("owed-by-supplier",
+            build={() => sheetOf("owed-by-supplier",
               ["supplier","invoices","stuck","approved to pay","overdue",
                "credits owed to us","net payable","oldest days overdue"],
               payables.map((r) => [r.supplierName ?? "", r.invoices, r.stuck,
@@ -691,7 +815,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="What one measure costs, after the expected loss on the bottle."
             empty={pour.length === 0}
-            onExport={() => exportCsv("pour-cost",
+            build={() => sheetOf("pour-cost",
               ["product","container","measure","measures per container",
                "cost per measure","expected loss %"],
               pour.map((r) => [r.productName ?? "", r.containerSize ?? "",
@@ -731,7 +855,7 @@ export function ReportsPage() {
           <ReportHead
             blurb="Breaches in the last thirty days, and how many of them told nobody. The second column is the one to read."
             empty={hygiene.length === 0}
-            onExport={() => exportCsv("hygiene-by-unit",
+            build={() => sheetOf("hygiene-by-unit",
               ["unit","form","frequency","critical control point",
                "last completed","breaches 30d","breaches that raised nothing"],
               hygiene.map((r) => [r.unitName ?? "", r.formTitle ?? "",
@@ -1812,36 +1936,79 @@ const REPORT_NAMES: Record<string, string> = {
   handover: "What the last shift left behind",
 };
 
-function ReportHead({ blurb, empty, onExport }: {
-  blurb: string; empty: boolean; onExport: () => void;
+/** A signed percentage, or a dash when there was nothing to compare with. */
+function Pct({ v }: { v: number | null }) {
+  if (v === null) return <span className="text-muted-foreground">{"—"}</span>;
+  return (
+    <span className={v < 0 ? "text-destructive" : undefined}>
+      {v > 0 ? "+" : ""}{v.toFixed(1)}%
+    </span>
+  );
+}
+
+const POSTING_LOOK: Record<PostingStatus, { cell: string; label: string }> = {
+  POSTED: { cell: "bg-primary/70 text-primary-foreground", label: "posted" },
+  PARTIAL: { cell: "bg-amber-500/50", label: "partly posted" },
+  MISSING: { cell: "bg-destructive/40", label: "not posted" },
+  FUTURE: { cell: "bg-muted text-muted-foreground", label: "not yet" },
+  NO_OUTLETS: { cell: "bg-muted text-muted-foreground", label: "no outlet posts" },
+};
+
+/** The posting calendar as weeks, Monday first, each day labelled for a screen reader. */
+function PostingGrid({ days }: { days: PostingDay[] }) {
+  const first = new Date(`${days[0].onDate}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+  const lead = (first + 6) % 7; // blanks before the first day, Monday-first
+  const counts = days.reduce<Record<string, number>>(
+    (m, d) => ({ ...m, [d.status]: (m[d.status] ?? 0) + 1 }), {});
+  return (
+    <div className="space-y-3">
+      <div className="grid max-w-md grid-cols-7 gap-1 text-center text-xs">
+        {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((d) => (
+          <div key={d} className="text-muted-foreground">{d}</div>
+        ))}
+        {Array.from({ length: lead }, (_, i) => <div key={`lead-${i}`} />)}
+        {days.map((d) => (
+          <div
+            key={d.onDate}
+            className={`rounded p-1.5 tabular-nums ${POSTING_LOOK[d.status].cell}`}
+            title={`${d.onDate}: ${POSTING_LOOK[d.status].label}` +
+              (d.outletsExpected > 0 ? ` (${d.outletsPosted} of ${d.outletsExpected} outlets)` : "")}
+            aria-label={`${d.onDate}, ${POSTING_LOOK[d.status].label}`}
+          >
+            {Number(d.onDate.slice(8, 10))}
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {(["POSTED","PARTIAL","MISSING","FUTURE"] as PostingStatus[])
+          .filter((s) => counts[s])
+          .map((s) => `${counts[s]} ${POSTING_LOOK[s].label}`).join(" · ")}
+      </p>
+    </div>
+  );
+}
+
+function ReportHead({ blurb, empty, build }: {
+  blurb: string; empty: boolean; build: () => ReportSheet;
 }) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         {/*
-          * The blurb prints. It is where the report says what it excludes —
+          * The blurb prints, and it is written into every download as the
+          * sheet's first caveat. It is where the report says what it excludes —
           * "stock with no unit on it is excluded rather than spread" — and a
-          * PDF of the table without it is a number with no provenance, which
-          * is the thing this system is built not to produce.
+          * table without it is a number with no provenance, which is the thing
+          * this system is built not to produce.
           */}
         <p className="max-w-prose text-sm text-muted-foreground">{blurb}</p>
-        <div className="flex gap-2 print:hidden">
-          <Button variant="outline" size="sm" onClick={onExport} disabled={empty}>
-            <Download aria-hidden="true" />
-            Download CSV
-          </Button>
-          {/*
-            * PDF through the browser's own print dialog, which every desktop
-            * browser can save to a file. No dependency, no server, and the
-            * sheet is exactly what the screen shows — including the caveats,
-            * which a generated PDF would have had to be told about twice.
-            */}
-          <Button variant="outline" size="sm" onClick={() => window.print()}
-                  disabled={empty}>
-            <Printer aria-hidden="true" />
-            Print or save as PDF
-          </Button>
-        </div>
+        <ExportMenu
+          disabled={empty}
+          build={() => {
+            const sheet = build();
+            return { ...sheet, caveats: [blurb, ...sheet.caveats] };
+          }}
+        />
       </div>
       {empty && (
         <EmptyState icon={BarChart3} title="Nothing in this period">
