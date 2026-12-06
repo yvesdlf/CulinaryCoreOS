@@ -25,7 +25,7 @@ select t.act_as('a0000000-0000-0000-0000-000000000002', 'chef@test.local');
 select '── every row checked first; one bad row refuses the file ─────────';
 
 select t.expect_value($$
-  select status || ' | ' || refusal from public.import_takings('FILE', 'bad.csv', '[
+  select status || ' | ' || refusal from public.import_takings('FILE', 't85-bad.csv', '[
     {"date":"2024-04-31","outlet":"ZI1","channel":"ZIT","gross":"100"},
     {"date":"2024-04-02","outlet":"NOPE","channel":"ZIT","gross":"1o0"},
     {"date":"2999-01-01","outlet":"ZI1","channel":"ZIT","gross":"100","covers":"2.5"}]'::jsonb)$$,
@@ -37,7 +37,7 @@ select t.expect_value($$
   'and nothing from that file was written', '0');
 
 select t.expect_value($$
-  select count(*)::text from pos_import_batches where filename = 'bad.csv' and status = 'REFUSED'$$,
+  select count(*)::text from pos_import_batches where filename = 't85-bad.csv' and status = 'REFUSED'$$,
   'the refused file is kept on record', '1');
 
 select '── a good file: summed per day, refunds negative ───────────────';

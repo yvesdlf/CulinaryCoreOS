@@ -2370,3 +2370,23 @@ The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
       count identical (`docs/RUNBOOK_BACKUPS.md`).
 - [ ] Waiting on the owner: an error-reporting provider (P0.5), and the
       Vercel production variables (P0.8).
+
+## Programme P1: accounting and accounts payable
+
+- [x] Decided: CCOS exports to an accounting package and keeps no ledger
+      (`docs/DECISIONS.md`).
+- [x] AP ageing counts days by the venue's calendar (0144).
+- [x] Every invoice line knows its account, or says which one it is missing.
+      An approved invoice exports once, as a balanced journal; only a failed
+      export is tried again (0145, Purchasing → Accounting).
+- [ ] Waiting on the owner: Xero or QuickBooks, and a sandbox (P1.5).
+
+## Programme P2: POS
+
+- [x] A till's export file is imported from the Takings tab. Every row is
+      checked first, and one bad row refuses the file with the reasons. The
+      same file is never read twice, and a day typed by hand is never
+      overwritten (0146, `docs/POS_IMPORT_CONTRACT.md`).
+- [x] The dish sales import refuses the same file twice.
+- [ ] Waiting on the owner: which POS, and API access for a live adapter
+      (P2.5).

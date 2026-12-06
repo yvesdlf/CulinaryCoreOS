@@ -330,7 +330,7 @@ test.describe("takings file import", () => {
     await expect(page.getByRole("button", { name: /^Import \d+ line/ })).toHaveCount(0);
 
     await picker.setInputFiles({
-      name: "bad.csv", mimeType: "text/csv",
+      name: "e2e-refused.csv", mimeType: "text/csv",
       buffer: Buffer.from(`date,outlet,channel,gross\n2024-04-31,NO-SUCH-OUTLET,NO-SUCH-CHANNEL,1o0\n`),
     });
     await page.getByRole("button", { name: "Import 1 line" }).click();
