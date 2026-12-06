@@ -360,12 +360,34 @@ Exists:
   through the outbox.
   - *Blocked on:* the same channel keys as P7.2 for delivery. The schedule
     and render can be built first.
-- [ ] **P7.4 Demo data is marked and resettable.** Rows are flagged
+- [x] **P7.4 Demo data is marked and resettable.** Rows are flagged
   fictional, the UI says so, and there is one reset action. Purging must
   never touch real rows.
-- [ ] **P7.5 Integrations admin view.** One screen showing, for each
+  - *Done:* 0153, test 92 (11 checks).
+    - Invented rows were already marked `source = 'SAMPLE'` by the seeds.
+      Now `organizations.is_demo` marks a venue whose every figure is
+      invented. Only the seed sets it: nobody signed in can switch it.
+    - Every screen of a demo venue says so (`demo-venue-banner.tsx`).
+    - Settings → Venue → "Sample data" counts the invented rows. An owner
+      removes them in one action (`remove_sample_data`).
+    - The removal selects on the SAMPLE mark and the venue only. Rows a
+      person entered or a till file brought in are tested to survive, and so
+      are another venue's samples.
+    - Rebuilding the demo venue from scratch stays
+      `supabase/seed_local_demo.sh`, which refuses any database not on this
+      machine.
+- [x] **P7.5 Integrations admin view.** One screen showing, for each
   integration, its state, last sync, errors and mappings. **Never secrets.**
   "Not configured" is a state, not an error.
+  - *Done:* 0154, test 93 (8 checks).
+    - Settings → Integrations, for owners and admins (`integration_status`).
+    - Shows the message channels, the accounting export file and till file
+      import. Each has a state (Working, Failing, Not configured), its last
+      activity, errors with the last one in words, and what is set up
+      (mappings, and whether a provider key is stored).
+    - The six integrations not built yet show "Waiting on provider".
+    - A stored key placed in a channel's config is tested not to appear.
+    - Browser-checked.
 
 ---
 
@@ -377,4 +399,4 @@ Exists:
 | 2026-12-06 | P0.1–P0.4, P0.6, P0.7; P0.5 and P0.9 code side | `DEPLOY.md`, `docs/DEPLOY_READINESS.md`, `docs/RUNBOOK_BACKUPS.md`, `lib/error-reporting.ts`, `components/layout/error-boundary.tsx`, `main.tsx`, `app-shell.tsx`, three unit test files, `production-smoke.spec.ts`, `scripts/smoke-deployed.sh`, `playwright.config.ts`, `ci.yml` | typecheck; lint 0 errors; 721 unit tests; build; smoke 5/5 on the local production build; staging restore rehearsal | P0 left: P0.5 provider, P0.8 Vercel variables, P0.9 first deployed run, all waiting on the owner |
 | 2026-12-06 | P1.1–P1.4, P2.1–P2.4 | 0144–0146; tests 83–85; `DECISIONS.md`, `POS_IMPORT_CONTRACT.md`; `accounting.ts`, `accounting-tab.tsx`, `purchasing.tsx`; `takings-file.ts` (+test), `takings-tab.tsx`, `menu-engineering.tsx`, `inventory.ts`, `purchasing.ts`; two browser tests | DB suite all passing; typecheck; lint 0 errors; 726 unit tests; build; both browser tests | P1.5 and P2.5 waiting on the owner's provider and vendor |
 | 2026-12-06 | P3.1, P4.2, P5.1 | `SEVENROOMS.md`, `WORKFORCE_GAPS.md`; 0147, 0148; tests 86, 87; `engine/scheduling.ts` (+test), `rota-tabs.tsx`, `people.ts`, `portal.tsx` | DB suite 1773 passing; lint 0 errors; 728 unit tests; build; keyboard suite 14/14 | P3.2/P3.3 wait on SevenRooms partner access; demand-aware rota waits on the owner's labour standard |
-| 2026-12-06 | P5.2, P6.1, P6.2, P7.1 | 0149–0152; tests 88–91; `recruitment.ts`, `candidates-dialog.tsx`, `administration.tsx`; `approval-limits-card.tsx`, `settings.tsx`; `purchasing.ts`, `purchasing.tsx`; test 84 isolation fix | see PR | P5.2 retention period and P6.1 limits are the owner's values |
+| 2026-12-06 | P5.2, P6.1, P6.2, P7.1, P7.4, P7.5 | 0149–0154; tests 88–93; `sample-data.ts`, `demo-venue-banner.tsx`, `sample-data-card.tsx`, `integrations-tab.tsx`; test 51 raises its sent order as an import; `recruitment.ts`, `candidates-dialog.tsx`, `administration.tsx`; `approval-limits-card.tsx`, `settings.tsx`; `purchasing.ts`, `purchasing.tsx`; test 84 isolation fix | DB suite all passing; lint 0 errors; 728 unit tests; build; browser suites 63/63 | P5.2 retention period and P6.1 limits are the owner's values |

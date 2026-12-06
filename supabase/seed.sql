@@ -10,9 +10,11 @@
 truncate table recipe_lines, sub_recipe_lines, recipes, sub_recipes, products cascade;
 
 -- Demo organization -------------------------------------------------------
-insert into organizations (id, name, slug) values
-  ('a7d63561-c014-53f4-9bd1-4273d5625836', 'Demo Kitchen', 'demo')
-on conflict (id) do nothing;
+-- is_demo (0153): every figure in this venue is invented, and every screen
+-- says so.
+insert into organizations (id, name, slug, is_demo) values
+  ('a7d63561-c014-53f4-9bd1-4273d5625836', 'Demo Kitchen', 'demo', true)
+on conflict (id) do update set is_demo = true;
 
 -- Demo user ---------------------------------------------------------------
 -- GoTrue reads these token columns as NOT NULL strings; leaving them NULL

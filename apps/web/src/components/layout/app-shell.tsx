@@ -6,6 +6,7 @@ import { useCatalogueRefresh } from "@/hooks/use-catalogue-refresh";
 import { useCatalogueLive } from "@/hooks/use-catalogue-live";
 import { Assistant } from "@/components/ai/assistant";
 import { MockDataBanner } from "./mock-data-banner";
+import { DemoVenueBanner } from "./demo-venue-banner";
 import { ErrorBoundary } from "./error-boundary";
 
 export function AppShell() {
@@ -24,6 +25,7 @@ export function AppShell() {
         {/* Above the header, so it is on every screen and cannot be
             scrolled away. Renders nothing when a database is configured. */}
         <MockDataBanner />
+        <DemoVenueBanner />
         <AppHeader />
         {/* SidebarInset renders the <main> landmark; this is only the
             scroll container, so it must not be another one. */}

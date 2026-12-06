@@ -45,6 +45,8 @@ import { PlanPanel } from "@/components/settings/plan-panel";
 import { AiSettingsCard } from "@/components/ai/ai-settings-card";
 import { VenueClockCard } from "@/components/settings/venue-clock-card";
 import { ApprovalLimitsCard } from "@/components/settings/approval-limits-card";
+import { SampleDataCard } from "@/components/settings/sample-data-card";
+import { IntegrationsTab } from "@/components/settings/integrations-tab";
 import type { OrgRole, ApprovalPolicy } from "@/engine/purchasing";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
@@ -168,6 +170,7 @@ export function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="plan"><Receipt className="size-4" />Plan</TabsTrigger>
           <TabsTrigger value="rules">Rules</TabsTrigger>
+          {canManage && <TabsTrigger value="integrations">Integrations</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="people" className="mt-4">
@@ -332,8 +335,17 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="venue" className="mt-4">
-          <VenueClockCard canManage={canManage} />
+          <div className="space-y-4">
+            <VenueClockCard canManage={canManage} />
+            <SampleDataCard isOwner={myRole === "OWNER"} />
+          </div>
         </TabsContent>
+
+        {canManage && (
+          <TabsContent value="integrations" className="mt-4">
+            <IntegrationsTab />
+          </TabsContent>
+        )}
 
         <TabsContent value="messaging" className="mt-4">
           <MessagingTab channels={channels} health={health}

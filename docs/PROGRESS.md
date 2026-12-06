@@ -2418,3 +2418,7 @@ The working list is `docs/IMPLEMENTATION_CHECKLIST.md`. The detail is there.
       the app, which had been refused for lack of a venue.
 - [x] Failed messages are listed in Settings → Messaging with a Retry button
       (0152).
+- [x] A demo venue says so on every screen. An owner removes the invented
+      figures in one action that cannot reach real ones (0153).
+- [x] Settings → Integrations shows every integration's state, last
+      activity and errors, and never a key (0154).
